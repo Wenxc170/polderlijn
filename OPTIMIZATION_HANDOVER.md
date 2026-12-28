@@ -1,7 +1,8 @@
 # Polderlijn 性能优化、单文件压缩与全欧扩展底座交接文档
 
 - **交接日期**：2026-12-28
-- **基线版本**：`v1.2.0`（荷兰 398 站 / 荷比卢联运 1,030 站）
+- **线上站点**：<https://wenxc170.github.io/polderlijn/>（GitHub Pages 自动构建部署，仓库：<https://github.com/Wenxc170/polderlijn>）
+- **发布版本**：`v1.2.0`（公开版统一为 **1,030 站荷比卢联运版**，设置面板已移除原 398 站纯荷兰切换项）
 - **核心目标**：在**完全不改变原有模拟体验、画面表现与确定性联锁结果**的前提下，大幅削减离线单文件体积、消除流式加载与着色器编译卡顿、降低常驻内存，并将底层空间索引与仿真查询复杂度升级至可平滑支撑**全欧铁路（10,000+ 车站 / 10,000+ 列车）**的规模。
 
 ---
@@ -14,8 +15,8 @@
 
 | 指标 | 优化前基线 | 优化后实测 | 变化幅度 | 说明 |
 |---|---:|---:|---:|---|
-| `Polderlijn-NL.html` 体积 | `1,718,777 B` (`1,678.5 KiB`) | **`822,450 B` (`803.2 KiB`)** | **-52.15% (`-875.3 KiB`)** | 原生 `deflate-raw` + `DecompressionStream` 离线自解压 |
-| `Polderlijn-Benelux.html` 体积 | `1,718,777 B` (`1,678.5 KiB`) | **`822,450 B` (`803.2 KiB`)** | **-52.15% (`-875.3 KiB`)** | 荷比卢扩展数据独立分包，仅在激活联运版时解压解析 |
+| `Polderlijn-Benelux.html` 离线单文件 | `1,718,777 B` (`1,678.5 KiB`) | **`822,066 B` (`802.8 KiB`)** | **-52.17% (`-875.7 KiB`)** | 原生 `deflate-raw` + `DecompressionStream` 离线自解压（公开版仅保留荷比卢单文件） |
+| 线上 Web 分包 (`vite build` + Gzip) | 单包无拆分 | **核心 `545.9 KB` + 荷比卢包 `43.9 KB` + CSS `14.2 KB`** | **首屏传输 ~`604 KB`** | 部署于 GitHub Pages CDN，同时附带离线单文件供下载 |
 | 距 `2 MiB` 单文件预算余量 | `378,375 B` (~18.0% 剩余) | **`1,274,702 B` (~60.8% 剩余)** | **+236.9% 可用空间** | 净腾出 **1.22 MiB** 压缩后预算，可容纳约 3.5–4 MB 新增明文路网数据 |
 | 水陆掩码 JS 堆内存 (`Geography`) | `50.33 MB` (`3072×4096×4` RGBA) | **`12.58 MB` (`3072×4096×1` R)** | **-75.0% (`-37.75 MB`)** | 上传纹理后仅保留 1 字节/像素红通道供 `dry(x, z)` 双线性插值 |
 
@@ -51,8 +52,11 @@
   - 自动适配三种运行环境：单文件离线 HTML（走 `globalThis.__polderPack` 内存流解压）、Vite 开发服（走原生动态 `import()` 代码分割）、Node.js 24 测试脚本（原生模块懒加载）。
 - **新增** [src/data/beneluxPack.ts](file:///e:/开发/ns%20simulator/src/data/beneluxPack.ts)
   - 将 `benelux.json`（117 KB）与 `south.json`（6.3 KB）封装为独立的 `benelux` 区域扩展包，使 Vite 生产构建自动将其从核心引擎包中拆出。
-- **修改** [src/data/region.ts](file:///e:/开发/ns%20simulator/src/data/region.ts) & [src/data/basins.ts](file:///e:/开发/ns%20simulator/src/data/basins.ts)
-  - 使用顶层 `await loadRegionPack('benelux')` 按需挂载扩展包：在荷兰模式（`Polderlijn-NL.html` 或无 `--benelux` 参数）下，**完全跳过荷比卢路网与南部边界 JSON 的解压、解析与内存分配**。
+- **修改** [src/data/region.ts](file:///e:/开发/ns%20simulator/src/data/region.ts)、[src/data/basins.ts](file:///e:/开发/ns%20simulator/src/data/basins.ts)、[src/view/panels.ts](file:///e:/开发/ns%20simulator/src/view/panels.ts)、[index.html](file:///e:/开发/ns%20simulator/index.html)、[tools/release.mjs](file:///e:/开发/ns%20simulator/tools/release.mjs)
+  - 公开网页与离线单文件默认直接加载 **1,030 站荷比卢联运版**（移除了设置面板中的“荷兰 · 398 站 / 跨境 · 1,030 站”切换按钮及 `Polderlijn-NL.html` 产物；开发命令行仍可通过 `--nl` 参数运行旧版子集回归测试 `pnpm test:all`）。
+  - 底层保留 `loadRegionPack(id)` 异步区域包机制，为后续按国家/走廊扩展全欧路网预留标准接口。
+- **新增** [.github/workflows/deploy.yml](file:///e:/开发/ns%20simulator/.github/workflows/deploy.yml) & **修改** [.gitignore](file:///e:/开发/ns%20simulator/.gitignore)
+  - 配置 GitHub Actions 自动流水线：每次推送 `main` 分支自动执行 Node.js 24 + pnpm 依赖安装、`tsc` 类型检查、26 组荷比卢核心单元测试、构建离线版 `Polderlijn-Benelux.html` 与线上版 `dist/` 并自动发布至 GitHub Pages（<https://wenxc170.github.io/polderlijn/>）。
 - **修改** [tools/offline.mjs](file:///e:/开发/ns%20simulator/tools/offline.mjs)
   - 构建期使用 Node 内置 `zlib.deflateRawSync(..., { level: 9 })` 分别压缩样式表（`#p-css`）、核心脚本（`#p-js`）及各区域数据包（`[data-pack="<id>"]`）。
   - 注入约 30 行零外部依赖引导器，利用现代浏览器原生 `DecompressionStream('deflate-raw')`（优先调用原生 C++ `Uint8Array.fromBase64`，带 `atob` 回退）并行流式解压并在同一 `file://` 文档上下文挂载模块，**不发起任何网络或 `blob:` 请求**。
