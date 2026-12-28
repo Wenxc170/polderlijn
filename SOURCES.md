@@ -1,0 +1,57 @@
+# Polderlijn 的资料和署名
+
+## 荷兰
+
+- 阿姆斯特丹的三重运河取材自[市档案馆的运河带介绍](https://www.amsterdam.nl/stadsarchief/1613-canal-ring)及 [UNESCO 的世界遗产记录](https://whc.unesco.org/en/list/1349/)。西教堂钟楼的蓝色皇冠参考[阿姆斯特丹市档案馆](https://www.amsterdam.nl/stadsarchief/1631-westerkerk-1)。河道弧线、桥位与街屋经过压缩。
+- 其他城市的场景参考[乌得勒支钟楼](https://www.domtoren.nl/het-verhaal/)、[海牙的建筑](https://denhaag.com/nl/architectuur-in-den-haag)、[鹿特丹立方屋](https://www.rotterdam.info/en/visit/guide/top-10-architecture-rotterdam)、[莱顿 De Valk 风车](https://www.visitleiden.nl/en/locations/3000394212/de-valk-windmill-museum)、[埃因霍温工业建筑](https://www.thisiseindhoven.com/en/see-and-do/fun-things-to-do/walking-route-architecture)、[阿纳姆无轨电车](https://arnhem.bestuurlijkeinformatie.nl/Document/View/46040b4b-40b5-4ae9-9ed3-5befcc8ba00d#page=1)和[阿默斯福特水陆城门](https://www.tijdvooramersfoort.nl/nl/locaties/2993893388/de-koppelpoort)。为便于从车上观赏，部分地标移至车站周围。
+
+- [Rijden de Treinen · Stations](https://www.rijdendetreinen.nl/en/open-data/stations) 提供 CC0 站点数据。[2023 年 9 月荷兰快照](https://opendata.rijdendetreinen.nl/public/stations/stations-2023-09-nl.csv)的 397 个站点构成底图。补入 [Wikidata · Eindhoven Stadion](https://www.wikidata.org/wiki/Q1854820) 后，模型共有 398 站。按 [ProRail 的更名公告](https://www.prorail.nl/nieuws/station-maastricht-randwyck-heet-nu-maastricht-brightlands)更新 Maastricht Brightlands，搜索兼容旧名。
+- [NDOV Loket · NS IFF](https://data.ndovloket.nl/iff/) 提供车次、实际停靠点及参考时刻。采用发布号 0018，覆盖 2026 年 12 月 21 日至 2027 年 12 月 11 日，抽取 2027 年 1 月 12 日星期二。预处理见 `tools/iff.py`。项目保留选中车次的原始分钟时刻，双向车次配对、站台、运行密度和车型按模型的容量设计。3 组货运使用模拟编号。
+- [NS 的 VIRM](https://www.ns.nl/binaries/_ht_1502695324931/content/assets/ns-en/about-ns/2017/virm.pdf)、[ICMm](https://www.ns.nl/binaries/_ht_1510237192714/content/assets/ns-en/about-ns/2017/icm-eng.pdf) 和 [DDZ](https://www.ns.nl/binaries/_ht_1502695331160/content/assets/ns-en/about-ns/2017/ddz.pdf) 车型说明用于区分车头和涂装。车头路牌、车号、车门位置与车长按游戏视距编排。
+- [NS 全国铁路图](https://ocp.ns.nl/caas/v1/media/92030/data/2b9f923039c7c20105ef8f4ca69111d4/spoorkaart-van-nederland-download.pdf)及 [2027 时刻表说明](https://nieuws.ns.nl/betere-verbindingen-en-lijnnummers-in-dienstregeling-2027/)用于核对线路和服务类别。根据 [NS 的施工信息](https://www.ns.nl/reizen/betere-reis/werkzaamheden-alphen-aan-den-rijn)，Alphen aan den Rijn 至 Bodegraven 间更换跨河铁路桥，模型按参考日实施封锁。
+- 北部区间参考 [ProRail · Zuidhorn–Hoogkerk](https://www.prorail.nl/projecten/spoorverdubbeling-spoorbrug-zuidhorn-hoogkerk)、[Groningen Spoorzone](https://www.groningenspoorzone.nl/deelgebieden/station-groningen-europapark/vierde-spoor)和 [Nedersaksenlijn 线路报告](https://nedersaksenlijn.nl/wp-content/uploads/2021/01/Onderzoeksrapport1.pdf)。支线供电及车型参考 [ProRail · Maaslijn](https://www.prorail.nl/projecten/maaslijn)、[Almelo–Mariënberg](https://www.prorail.nl/projecten/elektrificatie-almelo-marienberg)、[go.Rheinland · RE 18](https://www.gorheinland.com/auskunft/linien/linie/re-18)。
+- 海岸、水系、地形、建筑和列车均为程序绘制的微缩表现。区间内的弯道、渡线、单复线切换位置以及站前布局经过简化。模型仅供游玩和观赏。
+
+## 比利时
+
+**Source: NMBS-SNCB – Open Data – 2026-12-26**
+
+- [NMBS-SNCB 开放数据](https://www.belgiantrain.be/en/3rd-party-services/mobility-service-providers/public-data/)经 [iRail 镜像](https://gtfs.irail.be/nmbs/gtfs/latest.zip)获取 GTFS 静态时刻表，版本 2026-12-26，适用期 2026-12-24 至 2027-09-30。按[使用条款](https://data.belgianmobility.io/en/terms.html)采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。对停站、站名、车号、时刻和上下客限制做了筛选、合并及压缩。保留 2027 年 1 月 16 日周六经过 Zeebrugge-Strand 的车次，单独标为周末。
+- Infrabel 的[运营点](https://opendata.infrabel.be/explore/dataset/operationele-punten-van-het-netwerk/)、[站台](https://opendata.infrabel.be/explore/dataset/perronhoogten-in-stations/)和[线路区段](https://opendata.infrabel.be/explore/dataset/lijnsecties/)是 CC0 数据。合并客站和站台记录后得到 555 站。用线路折线、股道数和供电字段建立区段，简化坐标并对齐模型站场。运行方向与车辆外观参考 [SNCB 司机资料](https://www.belgiantrain.be/-/media/sucessfactor/FR-preparation-conducteurs-de-train-et-conducteurs-de-manoeuvre.ashx#page=7)和[列车演变史](https://www.belgiantrain.be/fr/about-sncb/100years/evolution-trains)。
+- 场景参考[布鲁日钟楼](https://www.visitbruges.be/en/things-to-do/culture-and-heritage/belfort-belfry)、[原子球塔](https://atomium.be/the_atomium_in_figures)、[机场连接厅](https://www.brusselsairport.be/brusselsairportnews/en/march-2025/connector-celebrates-10th-anniversary)、[蒙斯站](https://www.prod.calatrava.com/news/reader/gare-de-mons-by-santiago-calatrava.html)和[鲁汶站篷](https://samynandpartners.com/portfolio/nmbs-train-station-canopy/)。
+- 海岸参考[奥斯坦德站](https://www.visitoostende.be/en/railway-station-oostende)、[Mercator](https://www.visitoostende.be/en/mercator) 和 [Belgium Pier](https://www.visit-blankenberge.be/en/belgium-pier)。南部参考[那慕尔城堡](https://citadelle.namur.be/en/history)、[空中缆车](https://www.telepheriquedenamur.be/en/practical-information/how-does-it-work/)及 [Bois du Cazier](https://www.cm-tourisme.be/en/a/bois-du-cazier)。
+
+## 卢森堡
+
+- **Administration des transports publics · Luxembourg · 2026-12-24**。[国家开放数据门户](https://data.public.lu/fr/datasets/horaires-et-arrets-des-transport-publics-gtfs/)的 [GTFS 版本](https://data.public.lu/fr/datasets/r/d99461d8-62f4-4bbe-99d8-482a9fb7dd08)按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。保留铁路客运，合并同站站台，并将 66 站及车次与邻国数据衔接。按停站序列和地形拟合区间，行车方向参考[铁路管理局路网文件](https://acf.gouvernement.lu/dam-assets/sillon/documents-de-reference-du-reseau/20251128/fr-drr-2027-v10.pdf#page=137)，车辆参考 [CFL 2400](https://groupe.cfl.lu/fr-fr/amenities/detail/automotrice-serie-2400)。
+- 场景参考[夏洛特大公夫人桥](https://www.luxembourg-city.com/en/place/monument/grand-duchess-charlotte-bridge)、[帕芬塔尔双线缆索铁路](https://blogcfl.lu/en/cfl-group/the-funicular-is-one-of-a-kind)、[克莱沃](https://www.visitluxembourg.com/place/clervaux)、[贝尔瓦尔工业遗址](https://www.fonds-belval.lu/index.php?lang=fr&page=3&sub=28)和[摩泽尔河谷](https://www.visitluxembourg.com/tour/local-hiking-trail-mr2-without-borders)。
+
+## 站台、股道与联锁
+
+- **© ProRail**。[Transfer · FeatureServer](https://maps.prorail.nl/arcgis/rest/services/Transfer/FeatureServer) 的 Perronwand 和 Perron 面要素用于核对荷兰 398 座车站。按站码、股道名去重，用站台边与铺装面的重合长度估算岛式站台。2026 年 12 月 28 日取数。图定股道来自 [NS IFF](https://data.ndovloket.nl/iff/ns-latest.zip) 的有效日期和停车指示。保留 4a、4b 一类分区。两者属于同一条客运股道，联控时共用一道锁。
+- 比利时将 Infrabel 站台边与 SNCB 的旅客站台号对齐，用 GTFS 的站点、车号、出发分钟和服务日核对逐班股道。仅当所有边可对应且中央站台能成对时估算站台组。编号不全的车站保留可核实的旅客编号。
+- 卢森堡的股道与停车分区来自 **Administration des transports publics · 2026-12-24** 的 [NeTEx 开放数据](https://data.public.lu/fr/datasets/horaires-et-arrets-des-transport-publics-netex/)（[CC0](https://creativecommons.org/publicdomain/zero/1.0/)）。`tools/netex.py` 读取[该期 CFL 车次](https://download.data.public.lu/resources/horaires-et-arrets-des-transport-publics-netex/20261224-060806/netex-20261223-20270702.zip)，要求服务日、车号、共同站序及本站到发分钟一致。卢森堡境内 7,056 次停靠匹配到 7,017 次，其余 39 次留空。A–D 与 E–H 是同一股道上的停车分区。
+- 另参考 [DRR 2027 附录 2A](https://acf.gouvernement.lu/dam-assets/sillon/documents-de-reference-du-reseau/2027/fr-drr-2027-v10.pdf#page=113) 的站台边总数和 [Luxembourg 站平面图](https://www.cfl.lu/getmedia/37be4673-8359-4b31-9ae9-ae4138a99554/SEPT2025_Plan-Situation_Gare-Luxembourg_A1_-details.pdf)。跨线枢纽取可查的旅客编号并集。只有数量时，示意号带 ~。整站无逐班股道的班表可选择推演，结果不写回时刻册。
+- 德国站台清单来自 DB InfraGO 的 [Aachen Hbf](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Aachen-Hbf-12668270)、[Aachen West](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Aachen-West-12672558)、[Herzogenrath](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Herzogenrath-12678304)、[Gronau](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Gronau-Westf--12674350)、[Kaldenkirchen](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Kaldenkirchen-12673016)、[Bad Bentheim](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Bad-Bentheim-12668426)、[Emmerich](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Emmerich-12677274)及 [Emmerich-Elten](https://www.dbinfrago.com/web/bahnhoefe/leistungen/stationsnutzung/stationshalt/stationsausstattung/Emmerich-Elten-12667510)。
+- 法国站台布局按 [SNCF Gares & Connexions · DRG 2017 附录 B1](https://www.garesetconnexions.sncf/sites/default/files/field_files/2015-08/2017_annexe_b1.pdf#page=22) 所列站台边分组。该版早于时刻表，可能与现状有出入。里尔按 43/45 和 44/46 分组，蒂永维尔为 A/B、C/D、E/F。只计旅客站台边，未计存车线、检修线和无站台的通过线。
+- 调度台显示旅客股道与相邻区间的关系，箭头和道岔几何经过简化。图定到发间隔不包括无公开数据的清客、整备和调车。3D 场景通常有两条或四条模型股道，与联控股道分开编号。布鲁塞尔南北干线模拟两对平行轨道。
+
+## 德法边站与国际车次
+
+- 德国边站的股道查自 DB InfraGO 自 2026 年 12 月 13 日生效的 [Aachen Hbf](https://www.bahnhof.de/downloads/schedule/Regeltafel_1.pdf)、[Aachen West](https://www.bahnhof.de/downloads/schedule/Regeltafel_3.pdf) 与 [Herzogenrath](https://www.bahnhof.de/downloads/schedule/Regeltafel_2744.pdf) 发车表，按运行日、车次和停站核对。Roosendaal 的 S32 采用 SNCB 车次与 NS IFF 股道。恩斯赫德 4a、4b 之间的车挡依据 [DB InfraGO 与 ProRail 边境线路说明](https://www.dbinfrago.com/resource/blob/13174932/9e2e891a399aeb0dbd1c4a1ca29d9a48/Ril-302-9205Z01-INB-2026-data.pdf#page=10)。RB51、RB64 在恩斯赫德的 4b 及沿线两座单股道站按线路条件标注，未计入逐班公开股道统计。
+- 夜卧车按 IFF、SNCB 行车日数据选取图内客运区间。ES 401 / 400 经 Roosendaal、Etten-Leur。NJ 403 与 NJ 402 在 Emmerich 的停站不同，NJ 468 仅使用该日公布的东向西车次。
+
+- **DELFI e.V. · GTFS.de · latest-free-20261226**。[长途列车](https://gtfs.de/de/feeds/de_fv/)及[区域列车](https://gtfs.de/en/feeds/de_rv/)数据依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。抽取边站坐标、ICE 79 与 Eurostar 经列日的停点及分钟，合并车站代码。长途数据里的 THA 在界面中按 Eurostar 标示。用 [Infrabel D-1](https://opendata.infrabel.be/explore/dataset/ruwe-gegevens-van-stiptheid-d-1/) 2026 年 12 月 26 日的图定到达分钟及[亚琛站列车表](https://www.bahnhof.de/downloads/schedule/Regeltafel_1.pdf)核对车号、方向与部分股道。未导入某一天的实际晚点。
+- **Source SNCF · SNCF Voyageurs · 2026-12-27**。[法国交通部静态时刻数据](https://transport.data.gouv.fr/datasets/horaires-sncf)适用期至 2027 年 6 月 30 日，遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 与 [SNCF 使用说明](https://data.sncf.com/pages/licence/)。提取 35 条至少有两站入图的 TGV 记录，将卢森堡 TER 按车号、运行方向及两站分钟对应。个别两国车号不同，两种车号均可检索。项目中来自 SNCF 的改编数据库按同一 ODbL 许可提供。数据见源码包的 `src/data/sncf.json`，提取方法在 `tools/international.py`。
+- 站房与城市剪影参考[亚琛市文保名录](https://geoserver.aachen.de/DenkmalDetail/Info?id=5326)、[亚琛主教座堂](https://www.aachenerdom.de/en/a-place-of-history/architecture-and-history-of-the-building/)、[里尔塔设计事务所](https://www.2portzamparc.com/projects/tour-credit-lyonnais-lille/)、[蒂永维尔市的车站介绍](https://www.thionville.fr/ma-ville/equipements/equipements/detail/gare)和[十四边形古塔博物馆](https://www.thionville.fr/tap)。建筑的位置、外观和比例均为适应沙盘而重绘。
+
+## 整合与改编
+
+- [Natural Earth](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) 的 1∶1000 万行政边界和河流中心线属公有领域，经过裁剪、简化和局部手绘补充。荷比卢图中，比利时、卢森堡的站码含项目自用的 B、L 前缀。站点面板保留资料坐标，沙盘中心点为给模型留出间距会有偏移。站房、桥梁、地貌和城乡尺度均为艺术化重建。
+- `tools/benelux.py` 连接三个路网，`tools/south.py` 处理地理数据，`tools/almanac.py` 生成可查阅的时刻册，`tools/platforms.py` 核对股道。仅保留参考日有编号、模型范围内至少两站的客运记录，去除替代巴士和重复跨境段。跨境版有 10,828 条工作日记录和 26 条周末海滨线记录。一列车跨境、同号分段或联挂均可能影响计数。图定时刻是当地时间，跨午夜用 +1 标识。图外接续按公开记录列示，分拆、换号等情形可能只显示其中一段。
+- 沙盘以这些数据为基础，压缩了时间、里程和班次密度，编组与车辆分配为美术和调度选择。施工、晚点、天气、动画、旅程推演与事件由本项目计算。数据提供方未参与制作，游戏显示不能用于真实出行或行车指挥。
+
+## 运行库
+
+[Three.js](https://threejs.org/) r180，MIT。完整许可随单文件版一并嵌入。音效由 Web Audio 合成，语音使用浏览器可用的本地语音。
+

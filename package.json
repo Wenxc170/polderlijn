@@ -1,0 +1,28 @@
+{
+  "name": "polderlijn",
+  "private": true,
+  "description": "Polderlijn · 荷兰和比利时、卢森堡的微缩铁路",
+  "type": "module",
+  "version": "1.2.0",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build && node tools/offline.mjs",
+    "release": "pnpm build && node tools/release.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tools/test.mjs",
+    "test:all": "node tools/test.mjs --nl && node tools/test.mjs",
+    "journeys": "node tools/journeys.mjs",
+    "audit": "node tools/audit.mjs 24 --events --strict",
+    "review": "node tools/review.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "playwright-core": "1.56.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
+}

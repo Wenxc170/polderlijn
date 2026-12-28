@@ -1,0 +1,10 @@
+node_modules/
+.cache/
+dist/
+review/runs/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+*.zip
+Polderlijn-NL.html

@@ -1,0 +1,57 @@
+import nl from './nl.json' with {type:'json'}
+import { additional } from './region.ts'
+
+export const stock = {
+  VIRM: {name:'Intercity',abbr:'IC',max:140,cars:4,body:0xffc321,band:0x1445a1,deck:true},
+  DDZ: {name:'Intercity',abbr:'IC',max:140,cars:4,body:0xffbd20,band:0x154395,deck:true},
+  ICM: {name:'Intercity · Koploper',abbr:'IC',max:140,cars:3,body:0xffc527,band:0x163f98,deck:false},
+  ICNG: {name:'Intercity direct',abbr:'ICD',max:200,cars:5,body:0xffc224,band:0x123f97,deck:false},
+  SLT: {name:'Sprinter',abbr:'SPR',max:140,cars:3,body:0xf4f6f4,band:0x1357ab,deck:false},
+  SNG: {name:'Sprinter',abbr:'SPR',max:160,cars:3,body:0xf8f8ef,band:0x124793,deck:false},
+  NACHT: {name:'Nachtnet',abbr:'N',max:140,cars:3,body:0xffc11d,band:0x163783,deck:true},
+  ICE: {name:'ICE International',abbr:'ICE',max:200,cars:5,body:0xf4f1e7,band:0xd82533,deck:false},
+  ECD: {name:'Eurocity Direct',abbr:'ECD',max:200,cars:5,body:0xffc31b,band:0x103b83,deck:false},
+  GTW: {name:'Arriva · GTW',abbr:'RE',max:120,cars:2,body:0xf3f0e6,band:0xd4333a,deck:false},
+  FLIRT: {name:'Blauwnet · FLIRT',abbr:'RS',max:140,cars:3,body:0x2d81bb,band:0x152e61,deck:false},
+  LINT: {name:'Blauwnet · LINT 41',abbr:'RS',max:120,cars:2,body:0x2673b6,band:0x152e61,deck:false},
+  FLIRT3: {name:'Drielandentrein',abbr:'RE',max:160,cars:3,body:0xf2ede9,band:0xc51f36,deck:false},
+  RR: {name:'Keolis · RRReis',abbr:'RS',max:135,cars:2,body:0x9856ac,band:0x61d1bc,deck:false},
+  QBUZZ: {name:'Qbuzz · R-net',abbr:'RS',max:130,cars:2,body:0xd13c37,band:0x474957,deck:false},
+  RRA: {name:'Arriva · RRReis',abbr:'RS',max:135,cars:2,body:0x624289,band:0x3ca59a,deck:false},
+  DB: {name:'DB Regio',abbr:'RB',max:140,cars:2,body:0xd23231,band:0x384a56,deck:false},
+  EUROCITY: {name:'EuroCity · TRAXX + I11',abbr:'EC',max:160,cars:5,body:0xe7e8e4,band:0x284e83,deck:false},
+  DBRE: {name:'DB Regio · Doppelstock',abbr:'RE',max:160,cars:4,body:0xd62930,band:0x454955,deck:true},
+  VIAS: {name:'VIAS · Rhein-IJssel-Express',abbr:'RE',max:160,cars:3,body:0xecece9,band:0x374562,deck:false},
+  EUROBAHN: {name:'Eurobahn · FLIRT',abbr:'RB',max:160,cars:3,body:0xf4f1df,band:0x225385,deck:false},
+  TGV: {name:'TGV INOUI · Réseau',abbr:'TGV',max:200,cars:5,body:0xdde1e6,band:0x413657,deck:false},
+  TGV2N: {name:'TGV INOUI · Euroduplex',abbr:'TGV',max:200,cars:5,body:0xdde0e4,band:0x403855,deck:true},
+  OUIGO: {name:'OUIGO · Train Classique',abbr:'OTC',max:160,cars:5,body:0xef579b,band:0x136ba6,deck:false},
+  EUROSTAR: {name:'Eurostar · e320',abbr:'EST',max:200,cars:5,body:0xe6e7ec,band:0x1b395b,deck:false},
+  PBKA: {name:'Eurostar · PBKA',abbr:'EST',max:200,cars:5,body:0xc8c6cb,band:0x97213e,deck:false},
+  M7: {name:'NMBS · Intercity',abbr:'IC',max:200,cars:4,body:0xe8ebec,band:0x244886,deck:true},
+  M6: {name:'SNCB · Intercity',abbr:'IC',max:160,cars:4,body:0xd6dbe2,band:0x284580,deck:true},
+  AM08: {name:'Desiro ML',abbr:'S',max:160,cars:3,body:0xe1e7ec,band:0x2a588d,deck:false},
+  AM96: {name:'SNCB · AM96',abbr:'L',max:160,cars:3,body:0xf0eeeb,band:0x1b4482,deck:false},
+  MW41: {name:'Autorail · 41',abbr:'L',max:120,cars:2,body:0xe8e7df,band:0x1b5188,deck:false},
+  KISS: {name:'CFL · Série 2300',abbr:'RE',max:160,cars:4,body:0xecebea,band:0xb31833,deck:true},
+  CFL2400: {name:'CFL · Coradia Stream',abbr:'RB',max:160,cars:3,body:0xf0efec,band:0xbb1e38,deck:true},
+  TER2N: {name:'TER 2N NG',abbr:'TER',max:160,cars:3,body:0xe1e5e7,band:0x2459a0,deck:true},
+  NIGHTJET: {name:'ÖBB Nightjet',abbr:'NJ',max:140,cars:5,body:0x293c64,band:0x172842,deck:false},
+  SLEEPER: {name:'European Sleeper',abbr:'ES',max:140,cars:5,body:0xe5dbbc,band:0x1c5960,deck:false},
+  CARGO: {name:'Rail Cargo',abbr:'F',max:95,cars:5,body:0xb43230,band:0x414557,deck:false}
+}
+export type Model=keyof typeof stock
+// Each reference holds the public train number, one departure minute at
+// each calling point and its final arrival minute (local time, may exceed 24h).
+export type Reference=number[]
+export type Pattern=[number,Model,number,string,string,string,Reference[],Reference[],Record<number,string>?,string?]
+const international=additional as unknown as Pattern[]
+const extensions=new Map(international.filter(p=>p[0]<100000).map(p=>[p[0],p]))
+export const patterns: Pattern[]=[
+  ...(nl as Pattern[]).map(p=>extensions.get(p[0])??(p[1]==='ICE'?Object.assign([...p] as Pattern,{4:'NS International · DB'}):p)),
+  [61000,'CARGO',3,'RTD DDR ZLW BD TB BTL EHV VL','Rail Cargo','F',[],[]],
+  [62000,'CARGO',3,'ZD ASD UT AMF APD DV HGL ODZ','Rail Cargo','F',[],[]],
+  [64000,'CARGO',2,'RSD BD TB HT NM AH ZV','Rail Cargo','F',[],[]],
+  ...international.filter(p=>p[0]>100000)
+]
+
