@@ -176,7 +176,7 @@ export class CameraRig {
     const v=dy/Math.max(.37,Math.sin(d.pitch))
     d.x=clamp(d.x-k*(dx*c+v*s),benelux?-43300:-31500,31500)
     d.z=clamp(d.z-k*(v*c-dx*s),-36000,benelux?63800:36000)
-    d.y=terrain(d.x,d.z)+Math.min(3,d.dist*.1)
+    d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(3,d.dist*.001)
   }
   orbit(dx:number,dy:number) {
     if(this.platform){
@@ -209,7 +209,7 @@ export class CameraRig {
     }
     if(this.mode==='follow'&&d.dist>440)this.free()
     d.pitch=clamp(d.pitch+Math.log(d.dist/prev)*.107,.15,1.29)
-    if(this.mode==='free')d.y=terrain(d.x,d.z)+Math.min(d.dist*.15,5)
+    if(this.mode==='free')d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(d.dist*.001,5)
   }
   ground(ndc:{x:number,y:number}){
     const o=this.camera.position
