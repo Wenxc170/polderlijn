@@ -1,10 +1,20 @@
 # Polderlijn · 低地铁路沙盘
 
-在线体验：<https://wenxc170.github.io/polderlijn/> · 离线游玩双击 [Polderlijn-Benelux.html](Polderlijn-Benelux.html) 就能出发。用支持 WebGL 2 的新版 Edge、Chrome 或 Firefox，离线版无需联网。
+双击 [Polderlijn-Benelux.html](Polderlijn-Benelux.html) 就能离线游玩。使用支持 WebGL 2 的新版 Edge、Chrome 或 Firefox。[GitHub Pages 站点](https://wenxc170.github.io/polderlijn/) 的版本取决于最近一次部署。
 
 开场是阿姆斯特丹中央站的早晨。IC 2731 停在 4b，开往 Maastricht。按 **M** 听站台广播和轨道声，按 **3** 坐到窗边。等火车开出雨棚，试着换到上层或另一侧。想先看路网就按 **0**。
 
-[看沿途的 12 个场景](review/Benelux.jpg) · [看车站调度台](review/Post-T.jpg) · [看四视角截图](review/Polderlijn.jpg)
+[1.3 道路对照与广播试听](review/Highlights-1.3.html) · [沿途风景](review/Benelux.jpg) · [车站调度台](review/Post-T.jpg) · [四个视角](review/Polderlijn.jpg)
+
+## 跨过瓦尔河，听一段广播
+
+按 **G**，在旅行手册末尾选「瓦尔河双桥」。从 Zaltbommel 看过去，A2 的斜拉索和铁路桥的钢拱并排跨过河面。再选「红灯亮起时」，打开声音，等一列 Sprinter 驶过。红灯交替闪烁，车和骑手在栏杆前停下。最后一节车厢离开后，道口才会重新开放。列车按沙盘进度运行，等待时间会有变化。
+
+按 **4** 进司机室，按住喇叭按钮或 **B** 持续鸣笛，松开收声。点一下是短笛。鼠标、触屏和键盘都可用，第一次按喇叭会同时开启声音。
+
+- **车内**　按 **3** 或 **4** 乘车，听下一站和到站广播。静音车厢会关闭车内广播。NS 使用荷兰语。SNCB/NMBS 根据停站地区切换语言，在布鲁塞尔先播法语再播荷兰语。SNCF 先响四声原创提示音，再播法语。DB 在模拟晚点达到 3 分钟时播报实际延误，超过一小时用概述。
+- **站台**　按 **P** 到站台，或拉近镜头到选中的车站。站台扩音器按本站语言播报出发信息。股道以调度台为准。股道不明确时只报去向，没有合适班次时播安全提醒。
+- **试听**　按 **?** 打开设置。「车内广播」「站台广播」和字幕可分别开关。切换「广播试听」里的车内和站台，点任一运营商或车站，再点一次停止。DB 的 15 分钟示例不会改变运行图。回到运行中的沙盘按 **N**，可再听一次当前车次或站台信息。
 
 ## 车站调度台
 
@@ -56,16 +66,16 @@
 | 查站、查车、规划 | / 搜索，R 行程规划，G 旅行手册、纪念章和自动巡游 |
 | 时间、天气 | 空格暂停，F 切换 0.5× 至 10×，T 设时间、选七种天气或查看预报。1× 每秒推进 3 个模拟秒 |
 | 调度 | J 车站调度台，D 路网事件、运行记录与列车调度 |
-| 声音与画面 | M 开关音效，B 鸣笛，K 相机，U 隐藏界面，Esc 返回，? 设置 |
+| 声音与画面 | M 开关声音，N 重播当前广播，司机室按住 B 鸣笛，K 相机，U 隐藏界面，Esc 返回，? 设置 |
 
-浏览器需启用硬件加速。默认画质会随帧率动态调整。若画面卡顿，可选择「节能」、关闭微缩景深，或开启帧率显示。声音由 Web Audio 本地合成。语音播报需要浏览器可用的本地语音。旅行手册收集记录保存在当前浏览器，移动文件、更换浏览器或清除站点数据可能导致记录丢失。
+浏览器需启用硬件加速。默认画质会随帧率动态调整。若画面卡顿，可选择「节能」、关闭微缩景深，或开启帧率显示。离线版内置合成语音，网页按需加载语言包。浏览器不能解码时，依次尝试同语种的本地语音和字幕。旅行手册收集记录保存在当前浏览器，移动文件、更换浏览器或清除站点数据可能导致记录丢失。
 
 ## 模型范围与班表
 
 | 范围 | 车站 | 站间连接 | 运营方案 | 车组 | 车辆类型 | 时刻册记录 | 风景戳 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 荷兰 | 398 | 434 | 118 | 337 | 25 | 6,340 | 24 |
-| 联运 | 1,030 | 1,129 | 237 | 633 | 37 | 10,854 | 46 |
+| 荷兰 | 398 | 434 | 118 | 337 | 25 | 6,340 | 26 |
+| 联运 | 1,030 | 1,129 | 237 | 633 | 37 | 10,854 | 48 |
 
 荷兰有 395 座普通客站、3 座赛事站。在 Eindhoven Stadion、Heerenveen IJsstadion 和 Rotterdam Stadion 可启用临时停车。八座 Centraal 枢纽站码为 ASD、UT、RTD、GVC、LEDN、EHV、AH 和 AMF。Alphen aan den Rijn 至 Bodegraven 按参考日施工封锁。
 
@@ -84,17 +94,22 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开终端显示的地址，默认是 [荷兰](http://127.0.0.1:5173/)，添加 `?region=benelux` 即为[联运版](http://127.0.0.1:5173/?region=benelux)。源码目录里的 `index.html` 由 Vite 处理。运行 `pnpm build` 生成可双击的 `dist/index.html`，`pnpm release` 会构建并更新根目录的两个单文件入口。脚本、样式、数据和署名均内嵌。
+打开终端显示的[本地地址](http://127.0.0.1:5173/)，默认进入 1,030 站联运版。398 站荷兰子网用于命令行回归测试。运行 `pnpm build` 生成可直接双击的 `dist/index.html`，`pnpm release` 还会更新根目录的 `Polderlijn-Benelux.html`。运行 `pnpm exec vite build` 会将 dist 改为网页分包版。
 
 ```sh
 pnpm test:all
+pnpm release
 node tools/standalone.mjs
-node tools/working.mjs --benelux --run
-node tools/journeys.mjs 78 --benelux
-node tools/review.mjs check map station window fog actions signals
-node tools/review.mjs bxcheck map station window fog bridges signals
-node tools/audit.mjs 24 --benelux --events --strict --water=review/runs/bxcheck/bridges.json
+node tools/web-release.mjs
+node tools/review.mjs file-check map station window fog cab vista46 vista47 roads bridges frontages clearance
+node tools/cab-fit.mjs
+node tools/review.mjs file-audio listening
+node tools/review.mjs mobile-file-audio listening
+node tools/review.mjs file-trains aircheck
+node tools/review.mjs file-controls actions signals
+node tools/grades.mjs --strict --water=review/runs/file-check/bridges.json
+node tools/audit.mjs 24 --events --strict --seed=742398 --water=review/runs/file-check/bridges.json
 ```
 
-浏览器检查需先构建，并安装 Edge、Chrome 或 Chromium。可用环境变量 `CHROME_PATH` 指定可执行文件。截图和统计保存在 `review/runs/`。校验工具仅供开发使用，游戏运行时只依赖 Three.js。详见[实机验收记录](VALIDATION.md)。
+浏览器检查需先构建，并安装 Edge、Chrome 或 Chromium。可用环境变量 `CHROME_PATH` 指定可执行文件。截图和统计保存在 `review/runs/`。校验工具仅供开发使用，游戏运行时只依赖 Three.js。详见 [1.3 交接与实测](UPDATE-1.3.md)、[资料和署名](SOURCES.md)及[早期验收记录](VALIDATION.md)。
 

@@ -51,7 +51,20 @@
 - `tools/benelux.py` 连接三个路网，`tools/south.py` 处理地理数据，`tools/almanac.py` 生成可查阅的时刻册，`tools/platforms.py` 核对股道。仅保留参考日有编号、模型范围内至少两站的客运记录，去除替代巴士和重复跨境段。跨境版有 10,828 条工作日记录和 26 条周末海滨线记录。一列车跨境、同号分段或联挂均可能影响计数。图定时刻是当地时间，跨午夜用 +1 标识。图外接续按公开记录列示，分拆、换号等情形可能只显示其中一段。
 - 沙盘以这些数据为基础，压缩了时间、里程和班次密度，编组与车辆分配为美术和调度选择。施工、晚点、天气、动画、旅程推演与事件由本项目计算。数据提供方未参与制作，游戏显示不能用于真实出行或行车指挥。
 
+## 公路与道口
+
+- 沿线道路参考 [Natural Earth Roads](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/roads/) 公有领域的 1∶1000 万路网。`tools/road-guide.py` 筛选邻近铁路的干线、相对方位与交叉角度。道路按沙盘的站前街区、轨道和水面重新生成。路口、引桥和路牌只表示局部风貌。
+- 荷兰走廊参考 Rijkswaterstaat 的 [A2](https://www.rijkswaterstaat.nl/wegen/wegenoverzicht/a2-n2) 和 [A16](https://www.rijkswaterstaat.nl/wegen/wegenoverzicht/a16)。Zaltbommel 的斜拉桥参考 [Stadskasteel Zaltbommel 馆藏说明](https://www.collectiegelderland.nl/stadskasteelzaltbommel/object/4d479873-eb46-3d64-89c7-44a9024683b2)。比利时 E40 与 HSL 2 的相对走向参考 [Infrabel 2015 年报告](https://infrabel.be/sites/default/files/generated/files/paragraph/duurzaamheidsverslag_2015_0.pdf#page=22)。
+- 绿心隧道上方的乡间道口由项目选址。红灯和半幅栏杆参考 [ProRail 关于 AHOB 的介绍](https://www.prorail.nl/veiligheid/overwegen/veilig-oversteken)。道口时序和车流按游戏尺度调整。
+
+## 广播
+
+- 根据车站原坐标对照 [Eurostat GISCO 的 NUTS 2024](https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics/) 判断比利时大区，结合 [SNCB 布鲁塞尔站点目录](https://www.belgiantrain.be/fr/station-information/brussel-bruxelles) 核对双语站。游戏只存车站分类，未包含行政边界文件。Administrative boundaries: © EuroGeographics.
+- 广播脚本由项目编写，离线用 Piper 生成短句、地名和数字，随后裁剪、均衡音量、重采样并用 Opus 压缩。游戏只带合成语音片段。汽笛、四音提示和环境声由 Web Audio 合成。各铁路公司没有录制或认可这些模拟广播。
+- [Pim](https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_NL/pim/medium/MODEL_CARD) 和 [Nathalie](https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_BE/nathalie/medium/MODEL_CARD) 使用 [OHF Voice](https://github.com/OHF-Voice/voice-datasets) 语料。[Thorsten](https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/thorsten/medium/MODEL_CARD) 使用 [Thorsten Voice](https://github.com/thorstenMueller/Thorsten-Voice) 语料。以上语料的模型说明均标注 CC0。
+- 法语 [SIWIS](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD) 的训练语料为 Junichi Yamagishi、Pierre-Edouard Honnet、Philip Garner、Alexandros Lazaridis（2017）的 [The SIWIS French Speech Synthesis Database](https://doi.org/10.7488/ds/1705)，University of Edinburgh，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
 ## 运行库
 
-[Three.js](https://threejs.org/) r180，MIT。完整许可随单文件版一并嵌入。音效由 Web Audio 合成，语音使用浏览器可用的本地语音。
+[Three.js](https://threejs.org/) r180，MIT。完整许可随单文件版一并嵌入。无法解码内置语音时，程序尝试浏览器本机同语种声音。
 

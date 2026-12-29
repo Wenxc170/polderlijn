@@ -34,6 +34,7 @@ export class Panels {
   target:Station
   tab='issues'
   settingsTab='settings'
+  platformDemo=false
   book=false
   country='all'
   last=0
@@ -58,6 +59,7 @@ export class Panels {
     hud.perf=options.perf
     markers.labels=options.labels
     this.audio.volume=options.volume;this.audio.speech=options.speech
+    this.audio.platformSpeech=options.platformSpeech;this.audio.subtitles=options.subtitles
     world.sim.events=options.events
     world.resize()
     document.addEventListener('change',e=>{
@@ -104,16 +106,19 @@ export class Panels {
   }
   options(){
     return {quality:this.world.budget.mode,focus:this.world.focus,perf:this.hud.perf,labels:this.markers.labels,
+      platformSpeech:this.audio.platformSpeech,subtitles:this.audio.subtitles,
       volume:this.audio.volume,speech:this.audio.speech,events:this.world.sim.events}
   }
   saveOptions(){save('polderlijn-settings',this.options())}
   close(){
+    if(this.audio.pa?.preview)this.audio.pa.stop()
     this.layer.innerHTML=''
     this.shown=''
     document.body.removeAttribute('data-panel')
   }
   open(panel:string){
     if(this.shown===panel){this.close();return}
+    if(this.audio.pa?.preview)this.audio.pa.stop()
     this.shown=panel
     if(panel==='search'){this.query='';this.category='all'}
     if(panel==='dispatch')this.tab='issues'
@@ -165,6 +170,7 @@ export class Panels {
       case 'settings':content=this.settings();break
     }
     if(body.innerHTML!==content)body.innerHTML=content
+    if(this.shown==='settings')this.audio.pa?.sync()
     if(this.shown==='search'){
       const input=this.layer.querySelector<HTMLInputElement>('#network-search')!
       input.value=this.query;this.search()
@@ -179,7 +185,7 @@ export class Panels {
   }
   settings(){
     const {world:w,hud,markers,audio}=this
-    const help=[['平移沙盘','左键拖动 / 方向键'],['旋转与俯仰','右键拖动 / Shift + 拖动'],['缩放','滚轮 / 双指捏合 / ±'],['选择车站、列车','单击模型或地图站名'],['沙盘、跟车、靠窗、司机室','1 / 2 / 3 / 4'],['车内转头','拖动'],['全国路网、回到阿姆斯特丹','0 / H'],['暂停、调整速度','空格 / F'],['搜索、行程规划、旅行手册','/　R　G'],['线路图、站台','L / P'],['调度中心、车站调度台','D / J'],['时间、天气','T'],['声音、汽笛','M / B'],['拍摄照片、明信片、纪念票','K'],['隐藏界面、退出','U / Esc']]
+    const help=[['平移沙盘','左键拖动 / 方向键'],['旋转与俯仰','右键拖动 / Shift + 拖动'],['缩放','滚轮 / 双指捏合 / ±'],['选择车站、列车','单击模型或地图站名'],['沙盘、跟车、靠窗、司机室','1 / 2 / 3 / 4'],['车内转头','拖动'],['全国路网、回到阿姆斯特丹','0 / H'],['暂停、调整速度','空格 / F'],['搜索、行程规划、旅行手册','/　R　G'],['线路图、站台','L / P'],['调度中心、车站调度台','D / J'],['时间、天气','T'],['声音、司机室按住鸣笛','M / B'],['重播当前广播','N'],['拍摄照片、明信片、纪念票','K'],['隐藏界面、退出','U / Esc']]
     const helpMode=this.settingsTab==='guide'
     return `<div class="tabs">${btn('prefs','偏好',helpMode?'':'checked')}${btn('guide','操作指南',helpMode?'checked':'')}</div>`+
       (helpMode?`<dl class="keys">${help.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')}</dl>
@@ -188,21 +194,30 @@ export class Panels {
         <p class="subnote">按 / 后选「国际」，可按运营商、车号或目的地筛选。点车次看全程，黄色跟车键可进入沙盘正在运行的区段。浅灰色的图外站点只列当地时刻。</p>
         <p class="subnote">列车自动驾驶。1× 对应每秒推进 3 秒。时刻册收录 2027 年 1 月 12 日客运车次，周六海滨线单列。沙盘按路网容量发车，折返时从同一系列、相同停站的车次中选用相近时刻。荷兰站点数据来自 Rijden de Treinen，班表来自 NDOV。</p>
         <p class="subnote">在车站点「出发」可选择目的地，查看换乘路线。按 P 站在站台上，拖动环顾、滚轮变焦，可换站台或直接上车。按 G 打开旅行手册，自动巡游会按观景顺序切换时间和天气，拖动画面即可退出。</p>
-        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图参考 Natural Earth。</p>`:
+        <p class="subnote">按 M 开启声音。P 站台上能听到股道和终点，3 靠窗与 4 司机室会播报下一站。按 N 可重播。司机室里按住 B 或喇叭按钮，松开就停。设置里的广播试听可以切换车内和站台，再点一次即可停止。</p>
+        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图与路网参考 Natural Earth。<br>Administrative boundaries: © EuroGeographics<br>广播由 Piper 合成。法语训练语料 <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noopener">SIWIS</a> · J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis · Edinburgh 2017 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>`:
         `<div class="section"><h4>画质</h4><small>WebGL 2</small></div>
          <div class="equal">${['自动','节能','均衡','精细'].map((s,i)=>mini('quality-'+(i?i-1:'auto'),s,w.budget.mode===i-1?'on':'')).join('')}</div>
          ${toggle('focus','微缩景深',!!w.focus)}
          ${toggle('labels','路网地名',markers.labels)}
          ${toggle('performance','帧率和三角形数',hud.perf)}
          ${toggle('events','随机运行事件',w.sim.events)}
-         ${toggle('speech','到站语音',audio.speech,'使用浏览器已有的本地语音')}
+         <div class="section"><h4>车站与列车广播</h4><small>按 N 重播</small></div>
+         ${toggle('speech','车内广播',audio.speech,'跟随运营商和下一停站，在静音车厢关闭')}
+         ${toggle('platformspeech','站台广播',audio.platformSpeech,'站台与车站近景 · 播报股道和目的地')}
+         ${toggle('subtitles','广播字幕',audio.subtitles)}
+         <div class="section"><h4>广播试听</h4>
+           <div class="pa-zones">${btn('demo-cabin','车内','','aria-pressed="'+!this.platformDemo+'"')}${btn('demo-platform','站台','','aria-pressed="'+this.platformDemo+'"')}</div></div>
+         <div class="equal pa-demo">${mini('sample-nl',this.platformDemo?'Delft':'NS')}${benelux?
+           mini('sample-be',this.platformDemo?'Bruxelles':'SNCB')+mini('sample-fr',this.platformDemo?'Lille':'SNCF')+mini('sample-de',this.platformDemo?'Aachen':'DB'):''}</div>
+         <div id="pa-readout" role="status" aria-live="polite" aria-atomic="true" hidden><b></b><span></span></div>
          <div class="section"><h4>音量</h4><small id="percent">${Math.round(audio.volume*100)}%</small></div>
          <input id="volume" type="range" min="0" max="100" value="${Math.round(audio.volume*100)}" aria-label="音量">
          <div class="equal">${mini('sound',icon(hud.muted?'mute':'speaker',17)+(hud.muted?'开启声音':'静音'))}${mini('horn','试鸣汽笛')}</div>
          <div class="equal tools">${mini('ui',icon('camera',16)+' 隐藏界面')}${mini('fullscreen',icon('expand',16)+' 切换全屏')}</div>
          <div class="equal tools">${mini('photo',icon('camera',16)+' 旅行相机 · K')}</div>
          <p class="subnote">路网涵盖荷兰、比利时、卢森堡及德法边境共 1,030 座车站。</p>
-         <div class="fine">Polderlijn · 微缩铁路　1.2</div>`)
+         <div class="fine">Polderlijn · 微缩铁路　1.3</div>`)
   }
   visit(s:Station,overview=false){
     this.close();this.pendingVista=-1
@@ -228,7 +243,11 @@ export class Panels {
     this.pendingVista=i
     sim.weather.set(v.hour,v.weather,true)
     let p=st.local(v.u??0,v.v??0),height=st.tunnel?-1:st.y+3,dir=Math.atan2(st.axis.z,st.axis.x)
-    if(v.bridge){
+    if(v.position){
+      const [code,at]=v.position
+      const pos=st.edges.find(l=>l.code===code)!.point(at)
+      p=pos;dir=Math.atan2(pos.dz,pos.dx);rig.station=null
+    }else if(v.bridge){
       const bridge=net.links.filter(e=>!v.lift||e.liftSpan).flatMap(e=>e.bridges.map(([a,b])=>({e,q:e.point((a+b)*.5),len:b-a}))).sort((a,b)=>dist2(a.q,st)-dist2(b.q,st))[0]
       if(bridge){p=bridge.q;height=bridge.q.y+1;dir=Math.atan2(bridge.q.dz,bridge.q.dx)}
       if(v.lift&&bridge){
@@ -417,15 +436,27 @@ export class Panels {
     else if(k==='climate'&&modes.includes(id as Climate)){w.set(w.hour,id as Climate,!h.speed);w.auto=false}
     else if(k==='time')w.set(Number(id),w.mode,true)
     else if(a==='weather-auto')w.auto=!w.auto
-    else if(a==='guide'||a==='prefs')this.settingsTab=a==='guide'?'guide':'settings'
-    else if(a==='sound'||a==='horn'){
+    else if(a==='guide'||a==='prefs'||k==='demo'){
+      if(this.audio.pa?.preview)this.audio.pa.stop()
+      if(k==='demo')this.platformDemo=id==='platform'
+      else this.settingsTab=a==='guide'?'guide':'settings'
+    }
+    else if(a==='sound'||a==='horn'||a==='listen'||k==='sample'){
       const audio=this.audio
-      if(a==='horn'&&audio.on)audio.horn()
-      else audio.toggle().then(()=>{
+      const start=async()=>{
+        if(a==='sound'||!audio.on)await audio.toggle(a==='sound')
         h.muted=!audio.on
-        if(a==='horn')audio.horn()
-        if(this.shown==='settings')this.refresh()
-      }).catch(()=>h.notice('浏览器未能开启音频'))
+        if(!h.muted){
+          if(a==='horn')audio.horn()
+          if(a==='listen'&&!audio.listen())h.notice('请在运行中的车内或站台开启对应广播')
+          if(k==='sample'&&this.shown==='settings')audio.listen(id,this.platformDemo)
+        }
+        if(this.shown==='settings'){
+          this.refresh()
+          if(k==='sample'&&audio.pa?.preview)document.getElementById('pa-readout')?.scrollIntoView({block:'nearest'})
+        }
+      }
+      void start().catch(()=>h.notice('浏览器未能开启音频'))
       return true
     }
     else if(k==='quality'){this.world.quality=id==='auto'?-1:+id;this.world.resize()}
@@ -434,6 +465,11 @@ export class Panels {
     else if(a==='labels')this.markers.labels=!this.markers.labels
     else if(a==='events')sim.events=!sim.events
     else if(a==='speech')this.audio.speech=!this.audio.speech
+    else if(a==='platformspeech')this.audio.platformSpeech=!this.audio.platformSpeech
+    else if(a==='subtitles'){
+      this.audio.subtitles=!this.audio.subtitles
+      if(this.audio.pa)this.audio.pa.subtitles=this.audio.subtitles
+    }
     else if(a==='fullscreen'){
       if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
       else document.documentElement.requestFullscreen?.().catch(()=>h.notice('可按 F11 切换全屏'))

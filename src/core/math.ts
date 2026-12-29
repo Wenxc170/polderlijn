@@ -193,9 +193,14 @@ export function gradeLandscape(){
     changed=false
     let dMinI=w,dMaxI=0,dMinJ=h,dMaxJ=0
     for(const a of yards){
-      let low=a.ground
-      for(const k of a.cells)if(field[k]<low)low=field[k]
-      if(low<a.ground){
+      // A neighbouring terrace can also overwrite the edge with a higher
+      // cell, as at Maastricht and Maastricht Brightlands. Level both.
+      let low=a.ground,high=low
+      for(const k of a.cells){
+        if(field[k]<low)low=field[k]
+        else if(field[k]>high)high=field[k]
+      }
+      if(low<high){
         for(const k of a.cells)if(field[k]>low)field[k]=low
         a.ground=low;changed=true
         if(a.minI<dMinI)dMinI=a.minI

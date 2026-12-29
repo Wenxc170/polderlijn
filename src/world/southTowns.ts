@@ -1,3 +1,4 @@
+import {frontage as streetLayout} from './streetPlan.ts'
 import {TAU,Rng,terrain} from '../core/math.ts'
 import type {Network, Station} from '../core/network.ts'
 import type {Geography} from './geography.ts'
@@ -124,9 +125,7 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
   const closeWaterway=code==='BFR'||code==='BFGSP'||code==='BFM'||code==='BFDR'||code==='BFCR'
   const oldTown=closeWaterway&&code!=='BFCR'||code==='BFN'||code==='BFBCL'||code==='BFLV'
   const modern=['BFBN','BLX','BFBSM','BFBMZ','BFBNL','BFCV','BFVV','BLB','BFCR'].includes(code)
-  const road=liege?38.366:big?29.487:20.457
-  const rear=code==='BFBSM'?-65.119:code==='BFBCO'?-39.651:big?['BFBCL','BFN','BFL','LUX'].includes(code)?-51.511:-44.754:-31.032
-  const reach=city?148:big?91:96
+  const {front:road,rear,hi:reach}=streetLayout(st)
   if(!st.tunnel)b.box(0,y-.074,0,big?112:93,.347,big?liege?63:46:28,0xbdb6a0)
   if(big)b.box(-4,y-.084,rear*.5-6.767,104,.361,-rear-26.91,0xbaab99)
   else b.box(-4,y-.078,-19.089,57,.348,11.758,0xb9af96)
@@ -199,7 +198,7 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
     }else{
       frontage(p,style,-77.173,rear-12.783,y,4,0,11.94,true)
       frontage(p,style,-24.478,rear-12.783,y,9,0,12.147,true)
-      if(!st.tunnel)church(b,-32.712,y,rear-32.872,.043,.782)
+      if(!st.tunnel&&p.plot!(-32.712,rear-32.872,11))church(b,-32.712,y,rear-32.872,.043,.782)
     }
     frontage(p,style,73.327,center+3.244,y,4,Math.PI,12.536,true)
     frontage(p,style,-41.457,center+2.63,y,4,Math.PI,12.569,true)

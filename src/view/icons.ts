@@ -11,6 +11,7 @@ const paths={
   wind:'<path d="M2 8h10a3 3 0 1 0-3-3M3 12h16a2.7 2.7 0 1 0-2.7-2.7M2 16h10a3 3 0 1 1-3 3"/>',
   snow:'<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l4-.3-1-4M17 18l-1-4 4-.1M4 14l4 .3-1 4M17 6l-1 4 4 .1"/>',
   speaker:'<path d="M3 9h4l5-4v14l-5-4H3zm13-1a5.3 5.3 0 0 1 0 8m3-11a9.5 9.5 0 0 1 0 14"/>',
+  horn:'<path d="M2 10h4.4c2.6 0 5.3-1.7 7.6-4.3v12.6C11.7 15.7 9 14 6.4 14H2zM6 10v4m0 0v3a2 2 0 0 0 2 2h1"/><path d="M18 8l2.4-1.8M18.7 12H22m-4 4 2.4 1.8"/>',
   mute:'<path d="M3 9h4l5-4v14l-5-4H3zm13 .4 5.3 5.3M21.3 9.4 16 14.7"/>',
   play:'<path d="M6 4l13 8-13 8z" fill="currentColor"/>',
   pause:'<rect x="5.4" y="4" width="4.1" height="16" rx="1.3" stroke="none" fill="currentColor"/><rect x="14.5" y="4" width="4.1" height="16" rx="1.3" fill="currentColor" stroke="none"/>',

@@ -15,6 +15,7 @@ export interface Vista {
   u?:number
   v?:number
   bridge?:boolean
+  position?:[string,number]
   lift?:boolean
   height?:number
 }
@@ -71,6 +72,11 @@ if(benelux)vistas.push(
   {code:'DAH',title:'八角穹顶',detail:'亚琛的砂岩车站与大教堂',hour:16.86,weather:'sun',range:149,yaw:.292,pitch:.311,u:-6,v:-42,height:17},
   {code:'FLE',title:'越过玻璃海浪',detail:'在里尔的波形站顶下等欧洲之星',hour:18.97,weather:'sun',range:201,yaw:-.385,pitch:.281,u:-6,v:-27,height:28},
   {code:'FTH',title:'摩泽尔的河心岛',detail:'从十四边形古塔眺望蒂永维尔',hour:13.64,weather:'sun',range:154,yaw:.631,pitch:.503,u:-5,v:-47,height:6}
+)
+// Append only, to preserve the indices in existing travel books.
+vistas.push(
+  {code:'ZBM',title:'瓦尔河双桥',detail:'从 A2 的白色斜拉索间看火车过河',position:['GDM–ZBM',1314],hour:16.58,weather:'sun',range:214,yaw:.631,pitch:.289,height:11},
+  {code:'LDL',title:'红灯亮起时',detail:'圩田道口的半幅栏杆与等车的骑手',position:['LDL–APN',1068.162],hour:9.49,weather:'sun',range:67,yaw:1.09,pitch:.322,height:1.92}
 )
 const extraBadges=[
   ['border','跨国旅行','乘车越过一处国界'],

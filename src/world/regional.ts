@@ -271,7 +271,7 @@ export class Regional {
   }
   update(rig:CameraRig,districts:StationDistricts){
     const d=rig.distance,c=rig.center
-    const active=d<712?[...districts.tiles].filter(([,t])=>t.root.visible).map(([s])=>s.code).join(' '):''
+    const active=d<835?[...districts.visible.keys()].map(s=>s.code).join(' '):''
     const view=d<490||d>11700?'off':Math.floor(c.x/93)+'/'+Math.floor(c.z/93)+'/'+Math.floor(d/87)+'/'+active
     if(view===this.lastView)return
     this.lastView=view
@@ -282,7 +282,7 @@ export class Regional {
     if(d>490&&d<11700){
       const reach=Math.min(8400,1.16*d+320)
       this.net.stationGrid.visit(c.x,c.z,reach,st=>{
-        if(dist2(st,c)<reach*reach&&!districts.tiles.get(st)?.root.visible)near.push(st)
+        if(dist2(st,c)<reach*reach&&!districts.visible.has(st))near.push(st)
       })
       const v=new T.Vector3()
       for(const st of near){

@@ -2,14 +2,27 @@ import {Batch, type Pt} from './kit.ts'
 import type {Props} from './props.ts'
 
 const stone=0xbdb3a2,asphalt=0x525b5e,white=0xedead5,bikepath=0xb55d49,iron=0x354749
-export function street(b:Batch,p:Props,start:number,end:number,z:number,y:number,angle=0,bikes=true,busy=true) {
+type StreetProps=Pick<Props,'roadRange'|'connects'|'avenues'> & Partial<Pick<Props,'traffic'|'cycle'>>
+export function street(b:Batch,p:StreetProps,start:number,end:number,z:number,y:number,angle=0,bikes=true,busy=true) {
   if(p.roadRange){
     const span=p.roadRange(start,end,z,angle,6.935)
     start=span[0];end=span[1]
-    if(end-start<9)return
+    if(end-start<18)return
   }
-  const mid=(start+end)*.5,len=end-start
+  const left=p.connects?.(start,z,angle),right=p.connects?.(end,z,angle)
+  const lo=start+(left?0:5),hi=end-(right?0:5),mid=(lo+hi)*.5,len=hi-lo
   b.at(0,0,0,angle,()=>{
+    for(const sign of [-1,1]){
+      if(sign<0?left:right)continue
+      const x=sign<0?lo:hi
+      // Raised brick apron and rounded kerb at a plaza, quay or buffer end.
+      b.cylinder(x,y+.064,z,5.687,.307,stone,5.687,16)
+      b.cylinder(x,y+.133,z,3.984,.194,asphalt,3.984,16)
+      for(const k of [-1,0,1]){
+        b.box(x+sign*(4.507-k*k*.764),y+.586,z+k*2.488,.188,.787,.196,iron)
+        b.box(x+sign*(4.507-k*k*.764),y+.892,z+k*2.488,.196,.098,.209,white)
+      }
+    }
     b.box(mid,y+.047,z,len,.182,6.362,asphalt)
     for(const side of [-1,1]){
       b.box(mid,y+.08,z+side*4.731,len,.27,3.039,stone)
@@ -17,12 +30,16 @@ export function street(b:Batch,p:Props,start:number,end:number,z:number,y:number
       b.box(mid,y+.209,z+side*3.255,len,.075,.214,0xe3ddc5)
       if(bikes)b.slab(mid,y+.239,z+side*4.301,len,1.926,bikepath)
     }
-    for(let k=start+1.6;k<end-1;k+=4.716)b.slab(k,y+.152,z,2.54,.09,white)
-    if(bikes)for(let k=start+3;k<end-1;k+=3)b.slab(k,y+.25,z+4.263,1.015,.047,0xe3d9c1)
-    for(let j=0;j<7;j++)b.slab(start+13,y+.157,z-2.667+j*.865,1.979,.413,white)
+    for(let k=lo+1.6;k<hi-1.35;k+=4.716)b.slab(k,y+.152,z,2.54,.09,white)
+    if(bikes)for(let k=lo+3;k<hi-1;k+=3)b.slab(k,y+.25,z+4.263,1.015,.047,0xe3d9c1)
+    if(len>25)for(let j=0;j<7;j++)b.slab(lo+13,y+.157,z-2.667+j*.865,1.979,.413,white)
   })
-  p.traffic(start,end,z,y+.167,angle,Math.ceil(len/(busy?24:53)))
-  if(bikes)p.cycle(start,end,z+4.301,y+.25,angle,Math.ceil(len/34))
+  if(len>18){
+    const through=left==='through'||right==='through'
+    if(through)p.avenues.push({lo,hi,z,y:y+.15,left:left==='through',right:right==='through'})
+    p.traffic?.(lo,hi,z,y+.167,angle,Math.ceil(len/(busy?24:53)),through)
+    if(bikes)p.cycle?.(lo,hi,z+4.301,y+.25,angle,Math.ceil(len/34))
+  }
 }
 export function water(b:Batch,w:Batch,start:number,end:number,z:number,width:number,level:number,angle=0) {
   w.at(0,0,0,angle,()=>w.slab((start+end)*.5,level+.115,z,end-start,width+.12,0xffffff))

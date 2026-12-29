@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {Rng, dist2, gridKey, hash, smooth, terrain, TAU, type XZ} from '../core/math.ts'
+import {Grid, Rng, dist2, gridKey, hash, smooth, terrain, TAU, type XZ} from '../core/math.ts'
+import {streetsAt} from './roadPlan.ts'
+import {nearHighways,underRoad,type Viaduct} from './highways.ts'
 import {type Station, type Network} from '../core/network.ts'
 import type {CameraRig} from '../view/camera.ts'
 import {type Geography, regionAt, wood} from './geography.ts'
@@ -46,6 +48,8 @@ class LandParcel {
   fine=new Batch()
   water=new Batch()
   spots:Site[]=[]
+  approachGrid?:Grid<XZ>
+  bridges:Viaduct[]
   trees=woods.map(g=>new Instances(g))
   cattle=new Instances(cows)
   bales=new Instances(hay)
@@ -65,6 +69,7 @@ class LandParcel {
     this.x=ix*step;this.z=iz*step
     this.r=new Rng(hash(ix+iz*65536))
     const x=this.x+step*.5,z=this.z+step*.5
+    this.bridges=nearHighways(net,x,z,217)
     this.reg=regionAt(x,z)
     this.wet=['flevo','fries','noord','gron','delta','bulb','flCoast','scheldt'].includes(this.reg)
     this.forest=['vel','east','brab','ardennes','luxe'].includes(this.reg)
@@ -75,14 +80,33 @@ class LandParcel {
       const city=st.urban||st.canal
       const power=st.code==='ASD'?769:st.rank===3?647:city?432:['dam','rand','rot','hague','brux','scheldt'].includes(this.reg)?279:183
       if(dist2(st,{x,z})<(power+317)**2)this.spots.push({x:st.x,z:st.z,power,st,city})
+      if((x-st.x)**2+(z-st.z)**2>469**2)return
+      for(const e of st.edges)for(const plan of streetsAt(this.net,this.geo,e)){
+        for(const {nodes,first,last} of plan.runs){
+          const a=st===e.a?first:Math.max(first,last-56)
+          const b=st===e.a?Math.min(last,first+56):last
+          for(let i=a;i<=b;i++){
+            const p=nodes[i]
+            if(Math.abs(x-p.x)>213||Math.abs(z-p.z)>213)continue
+            this.approachGrid??=new Grid<XZ>(41)
+            this.approachGrid.insert(p.x,p.z,p)
+          }
+        }
+      }
     })
   }
   valid(x:number,z:number,margin:number,rail=10){
     if(!this.geo.dry(x,z))return false
+    for(const b of this.bridges)if(underRoad(b,x,z,margin))return false
     for(const site of this.spots){
       if((x-site.x)**2+(z-site.z)**2<((site.st.code==='ASD'?534:343)+margin)**2&&!bridgeClear(site.st,x,z,margin))return false
     }
-    return this.net.clear(x,z,margin+Math.max(rail,28))
+    if(!this.net.clear(x,z,margin+Math.max(rail,28)))return false
+    let ok=true
+    this.approachGrid?.visit(x,z,margin+8,p=>{
+      if((x-p.x)**2+(z-p.z)**2<(margin+6.47)**2+18)ok=false
+    })
+    return ok
   }
   quadrant(x:number,z:number,w:number,d:number,rail=10){
     if(!this.valid(x,z,Math.max(w,d),rail))return false
@@ -123,13 +147,66 @@ class LandParcel {
     const p=(i:number,j:number)=>heightAt(x+i*w*.5,z+j*d*.5,lift)
     b.face(p(-1,1),p(1,1),p(1,-1),p(-1,-1),c)
   }
+  // Render each grid edge once, shared by the blocks on both sides. The
+  // same 56 m grid is used by the distant pavement shader. A street must
+  // have a safe, continuous footprint all the way to its next junction.
+  streets(){
+    const edges=new Map<number,boolean>(),{x,z,b,fine}=this
+    const edge=(u:number,v:number,across:number)=>{
+      const key=2*(u-x+16*(v-z))+across,cached=edges.get(key)
+      if(cached!==undefined)return cached
+      const dx=1-across,dz=across
+      const t=this.town(u+dx*28,v+dz*28)
+      let ok=t>.215
+      if(t<.68&&across&&Math.abs(Math.round(u/lot))%2)ok=false
+      for(let d=0;ok&&d<=lot;d+=8){
+        const X=u+dx*d,Z=v+dz*d
+        ok=this.valid(X,Z,5.6)&&this.geo.dry(X+4.6*dz,Z-4.6*dx)&&this.geo.dry(X-4.6*dz,Z+4.6*dx)
+      }
+      edges.set(key,ok)
+      return ok
+    }
+    const directions=(u:number,v:number)=>[edge(u,v,0),edge(u,v,1),edge(u-lot,v,0),edge(u,v-lot,1)]
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      const u=x+i*lot,v=z+j*lot
+      const arms=directions(u,v),count=arms.filter(Boolean).length
+      if(!count)continue
+      if(count===1){
+        const k=arms.indexOf(true)
+        const du=k===0?1:k===2?-1:0,dv=k===1?1:k===3?-1:0
+        if(directions(u+du*lot,v+dv*lot).filter(Boolean).length===1)continue
+        if(this.level(u,v,4.1,4.1,.166)){
+          b.cylinder(u,terrain(u,v)+.006,v,4.876,.213,0xb4ab96,4.876,12)
+          b.cylinder(u,terrain(u,v)+.023,v,3.757,.278,0x616967,3.757,12)
+          for(const k of [-1,1])fine.box(u-3*du+k*dv,terrain(u,v)+.534,v-3*dv+k*du,.189,.817,.188,0x36474b)
+        }else this.pave(b,u,v,6.4,6.4,.159,0x747268)
+      }else{
+        this.pave(b,u,v,9.62,9.62,.071,0xb9b09e)
+        this.pave(b,u,v,6.24,6.24,.154,0x596467)
+      }
+      for(let axis=0;axis<=1;axis++){
+        if(!arms[axis])continue
+        const du=1-axis,dv=axis
+        const slab=(d:number,side:number,len:number,width:number,h:number,c:number,small=false)=>
+          this.pave(small?fine:b,u+du*d-dv*side,v+dv*d+du*side,axis?width:len,axis?len:width,h,c)
+        for(let k=0;k<7;k++){
+          const d=4+k*8
+          slab(d,0,8,9.62,.074,0xbab3a2)
+          slab(d,0,8,6.22,.152,0x596467)
+          if(k&&k<6)slab(d,0,2.754,.112,.195,0xe3e3cf,true)
+        }
+        for(const k of [-1,1])slab(28,3.094*k,46,.112,.18,0xeee4c5,true)
+        if(count>2)for(let k=-3;k<=3;k++)slab(5.614,.78*k,1.911,.377,.211,0xece4d0,true)
+      }
+    }
+  }
   cityBlock(x:number,z:number,power:number){
     const {b,r}=this
     const big=['dam','rot','hague','rand','air','flevo','brux','scheldt'].includes(this.reg)
     const high=big&&power>.45&&r.chance(this.reg==='dam'?.086:.327)
     if(high&&this.quadrant(x,z,26.6,25.6)&&this.level(x,z,26.6,25.6,.47)){
       const y=terrain(x,z)
-      b.box(x,y-.22,z,53.1,.68,51,lotStone,0,false)
+      b.box(x,y-.22,z,45.8,.68,45.8,lotStone,0,false)
       const h=r.int(5,Math.ceil(8+12*power))
       midrise(b,r,x-7,y,z-7,18,r.range(15,22),h)
       midrise(b,r,x+11,y,z+9,14,r.range(11,18),Math.round(h*.63))
@@ -144,8 +221,8 @@ class LandParcel {
     const waterway=!this.hill&&(this.reg==='dam'||this.reg==='scheldt')&&Math.floor(lateral/lot)%3===0
     for(const k of [-1,1]){
       const row=lateral+15*k
-      for(let j=0;j<7;j++){
-        const [px,pz]=xy(longitudinal-22.8+j*7.6,row)
+      for(let j=0;j<6;j++){
+        const [px,pz]=xy(longitudinal-19+j*7.6,row)
         if(!this.quadrant(px,pz,...xy(5,8),12))continue
         const y=terrain(px,pz)
         this.pave(b,px,pz,...xy(7.62,17.21),.077,lotStone)
@@ -155,21 +232,25 @@ class LandParcel {
           this.homes.push({key,matrix:new T.Matrix4().makeRotationY(angle).setPosition(px,y,pz)})
         }
         else this.tree(px,pz,1.5,0,true)
-        if(r.chance(.64))this.tree(...xy(longitudinal-21.7+j*7.6,row-k*7.88),.82,0,true)
+        if(r.chance(.64))this.tree(...xy(longitudinal-18.2+j*7.6,row-k*7.88),.82,0,true)
       }
     }
-    for(let i=-3;i<=3;i++){
-      const [u,v]=xy(longitudinal+8*i,lateral)
-      if(!this.quadrant(u,v,...xy(4,5.4),11))continue
-      const y=terrain(u,v)
-      this.pave(b,u,v,...xy(8.03,14.3),.081,0xb7b19d)
-      if(waterway){
-        this.water.slab(u,y+.197,v,...xy(8.053,8.39),0xffffff)
-        for(const k of [-1,1])b.box(u+(transpose?k*4.397:0),y+.41,v+(transpose?0:k*4.397),transpose?.43:8,.61,transpose?8:.43,0x8c6e55,0,false)
-      }else{
-        this.pave(b,u,v,...xy(8.025,6.91),.176,0x566367)
-        this.pave(this.fine,u,v,...xy(2.87,.13),.218,0xecebd8)
+    // Interior courtyards and canals stay inside the outer kerbs. Never
+    // sprinkle 8 m fragments of painted asphalt between occupied parcels.
+    const [cx,cz]=xy(longitudinal,lateral)
+    if(!this.quadrant(cx,cz,...xy(23.1,6.05)))return
+    if(waterway){
+      for(let i=-2;i<=2;i++){
+        const [u,v]=xy(longitudinal+9.47*i,lateral)
+        const y=terrain(u,v)
+        this.pave(b,u,v,...xy(9.5,13.2),.085,0xb7b19d)
+        this.water.slab(u,y+.168,v,...xy(9.51,8.35),0xffffff)
+        for(const k of [-1,1])b.box(u+(transpose?k*4.397:0),y+.36,v+(transpose?0:k*4.397),transpose?.43:9.52,.55,transpose?9.52:.43,0x8c6e55,0,false)
       }
+    }else{
+      this.pave(b,cx,cz,...xy(45.65,12.95),.082,r.pick([0x8ba665,0x9eb171,0x91aa63,0xa1aa78]))
+      this.pave(this.fine,cx,cz,...xy(46.62,1.687),.106,0xbfb398)
+      for(let j=-2;j<=2;j++)if(r.chance(.59))this.tree(...xy(longitudinal+j*8.2,lateral+r.pick([-3.549,3.549])),r.range(.67,1.24),0,true)
     }
   }
   pasture(x:number,z:number){
@@ -244,11 +325,14 @@ class LandParcel {
     const meadow=this.wet||this.hill
     const grove=r.chance(.17+this.density*.77)
     const canal=meadow&&!this.hill&&r.chance(.82)||!this.hill&&!this.forest&&r.chance(.48)
+    if(this.spots.length)this.streets()
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const X=x+(i+.5)*lot,Z=z+(j+.5)*lot
       const town=this.town(X,Z)
-      if(town>.1&&r.chance(town*(this.hill?.43:this.reg==='bulb'?.22:.83))){
-        this.cityBlock(X,Z,town)
+      const built=town>.215
+      if(built){
+        if(r.chance(this.hill?.59:this.reg==='bulb'?.38:Math.min(.984,town+.37)))this.cityBlock(X,Z,town)
+        else if(this.quadrant(X,Z,22,22))this.hedge(X-16,Z,33,Math.PI*.5,1,1.064)
         continue
       }
       if(canal&&(j===0||j===2&&this.wet))this.drainage(X,Z-25.7)

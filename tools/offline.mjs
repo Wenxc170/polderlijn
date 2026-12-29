@@ -39,6 +39,7 @@ html=html.replace(script[0],'').replace(/<link rel="stylesheet"[^>]*href="([^"]+
 const payloads=[
   `<script type="text/plain" id="p-css">${deflateB64(css)}</script>`,
   `<script type="text/plain" id="p-js">${deflateB64(js)}</script>`,
+  ...['nl','vl','fr','de'].map(v=>`<script type="text/plain" data-pack="pa-${v}">${deflateB64(fs.readFileSync('src/data/voices-'+v+'.json','utf8'))}</script>`),
   ...REGION_PACKS.map(p=>`<script type="text/plain" data-pack="${p.id}">${deflateB64(p.build())}</script>`)
 ].join('\n')
 

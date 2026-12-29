@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {Network,lane,loop} from '../src/core/network.ts'
 import {Simulation,Train,incidents} from '../src/core/sim.ts'
-import {clock,dist,HHMMSS} from '../src/core/math.ts'
+import {clock,dist,HHMMSS,terrain} from '../src/core/math.ts'
 import {Weather,climates} from '../src/core/weather.ts'
 import {Quality} from '../src/core/quality.ts'
 import {Passenger,missed} from '../src/core/journey.ts'
@@ -11,6 +11,8 @@ import {benelux} from '../src/data/region.ts'
 import {almanac,origin,destination,international} from '../src/core/almanac.ts'
 import {layout,trackParts,published,trackFor} from '../src/core/platforms.ts'
 import {journeys} from '../src/core/journey.ts'
+import {paTests} from './pa-tests.mjs'
+import {crossingTests} from './crossing-tests.mjs'
 const net=new Network()
 const s=net.byCode
 const soak=(sim,n)=>{for(let i=0;i<n*2;i++)sim.update(.5)}
@@ -24,6 +26,17 @@ const test=(name,fn)=>{
   try{fn()}catch(e){console.error('FAILED',name);throw e}
   console.log('ok',++count,name)
 }
+test('overlapping station terraces leave the street approaches level',()=>{
+  for(const st of net.stations){
+    const size=st.urban?142:88
+    for(const u of [-size,-size*.5,0,size*.5,size]){
+      for(const v of [-size*.65,0,size*.53]){
+        const p=st.local(u,v)
+        assert(Math.abs(terrain(p.x,p.z)-st.ground)<.23,st.code+' '+u+' '+v)
+      }
+    }
+  }
+})
 test('timetable minute boundaries and operational log',()=>{
   const sim=quiet(),t=sim.initial
   for(let i=0;i<75;i++)sim.update(.03)
@@ -578,5 +591,7 @@ test('night trains use timed depot moves, public stopping rules and no phantom r
     assert(t.occupied.length===0&&!sim.platforms.get(t.from).has(t.platform))
   }
 })
+paTests(test,net)
+crossingTests(test,net,quiet)
 console.log(count+' suites passed.')
 

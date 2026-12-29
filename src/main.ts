@@ -8,9 +8,11 @@ import { World } from './view/renderer.ts'
 import { Markers } from './view/markers.ts'
 import { Hud, views } from './view/hud.ts'
 import { Interior } from './view/interior.ts'
+import { CabHorn } from './view/horn.ts'
 import { PhotoBooth } from './view/photo.ts'
 import { Train } from './core/sim.ts'
 import { Station } from './core/network.ts'
+import { planRoad } from './world/roadPlan.ts'
 import type { ViewMode } from './view/camera.ts'
 import { clamp } from './core/math.ts'
 import { secondsPerTick } from './core/weather.ts'
@@ -27,6 +29,7 @@ class Game {
   markers=new Markers(this.world)
   interior=new Interior()
   panels=new Panels(this.world,this.hud,this.markers)
+  horn=new CabHorn(this.panels)
   cameraRoll=new PhotoBooth()
   control=new StationControl(this.panels)
   keys=new Set<string>()
@@ -112,6 +115,7 @@ class Game {
     },{passive:false})
     canvas.addEventListener('contextmenu',e=>e.preventDefault())
     document.addEventListener('click',e=>{
+      if(this.horn.pointerClick(e))return
       const el=(e.target as Element).closest<HTMLElement>('[data-action]')
       if(el?.dataset.action)this.action(el.dataset.action)
     })
@@ -130,12 +134,18 @@ class Game {
         return
       }
       if(this.cameraRoll.dialog.open)return
+      if(e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+        if(!e.repeat)this.action('listen')
+        return
+      }
+      if(this.horn.key(e))return
       if(e.key.startsWith('Arrow')){e.preventDefault();this.panels.stopTour();this.keys.add(e.key);return}
       const actions:Record<string,string>={' ':'pause','0':'map','1':'free','2':'follow','3':'seat','4':'cab','/':'search',l:'layers',p:'stand',r:'planner',f:'pace',g:'views',m:'sound',t:'weather',u:'ui',d:'dispatch',h:'home',b:'horn','-':'out','=':'in','+':'in','?':'settings'}
       if(e.key==='Enter'&&e.target instanceof HTMLButtonElement)return
       const a=actions[e.key.toLowerCase()]
       if(a&&!e.ctrlKey&&!e.altKey&&!e.metaKey){
-        e.preventDefault();this.action(a)
+        e.preventDefault()
+        if(a!=='horn'||!e.repeat)this.action(a)
       }
     })
     window.addEventListener('keyup',e=>this.keys.delete(e.key))
@@ -177,6 +187,7 @@ class Game {
   frame=(time:number)=>{
     const dt=this.lastTime?clamp((time-this.lastTime)/1000,0,.125):.016
     this.lastTime=time
+    this.horn.check(this.cameraRoll.dialog.open||this.control.open||!this.hud.speed||document.body.classList.contains('clean'))
     if(this.cameraRoll.dialog.open){requestAnimationFrame(this.frame);return}
     const {sim,camera:rig}=this.world
     let motion=this.cameraRoll.pending?0:dt*this.hud.speed*secondsPerTick
@@ -254,13 +265,15 @@ class Game {
   }
 }
 declare global {
-  interface Window {polder?: {readonly ready:boolean, stats:()=>unknown, scene:(name:string)=>void,game:Game}}
+  interface Window {polder?: {readonly ready:boolean, stats:()=>unknown, scene:(name:string)=>void,game:Game,road:(id:number)=>ReturnType<typeof planRoad>}}
 }
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
   try {
     const game=new Game()
     if(new URLSearchParams(location.search).has('review')){
-      window.polder={get ready(){return game.ready},stats:()=>game.world.stats(),scene:name=>game.scene(name),game}
+      const {net,geography}=game.world
+      window.polder={get ready(){return game.ready},stats:()=>game.world.stats(),scene:name=>game.scene(name),game,
+        road:id=>planRoad(net,geography,net.links[id])}
     }
   }catch(e){error(e)}
 }))
