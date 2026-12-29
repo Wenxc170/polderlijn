@@ -19,7 +19,7 @@ const cab=`<div class="windscreen"><div class="wiper"></div><div class="cab-rim"
         return '<i style="left:'+(50+37.6*Math.sin(a))+'%;top:'+(50-37.6*Math.cos(a))+'%">'+x+'</i>'
       }).join('')}<span></span><b></b><small>km/h</small></div>
       <div class="cab-lcd"><small><em>●</em> <span>ATB</span> <time></time></small><strong></strong><i></i><label></label></div>
-      <div class="cab-keys"><b></b><button type="button" data-action="horn" title="鸣笛 B" aria-label="鸣笛">${icon('speaker',19)}</button></div>
+      <div class="cab-keys"><b></b><button type="button" data-action="horn" title="按住鸣笛 · B" aria-label="按住鸣笛" aria-keyshortcuts="B" aria-pressed="false">${icon('horn',26)}</button></div>
     </div>
   </div></div>`
 export class Interior {

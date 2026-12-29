@@ -1,3 +1,4 @@
+import { stationLanguage, brussels } from '../data/languages.ts'
 import { stationData as data, alias, centre, alignments, branches, type Country } from '../data/region.ts'
 import {gradeLandscape,terraceYard} from './math.ts'
 import { corridors, bends, wired } from '../data/lines.ts'
@@ -90,15 +91,8 @@ export class Station {
     return {u:x*this.axis.x+z*this.axis.z,v:z*this.axis.x-x*this.axis.z}
   }
   get lanes(){return this.rank>=2 || this.edges.length>2 || this.code==='BFBCO'||this.code==='BFBCK' ? expressLanes : localLanes}
-  get language(){
-    if(this.country==='DE')return 'de'
-    if(this.country==='LU'||this.country==='FR')return 'fr'
-    if(this.country==='BE'){
-      if(this.lon>6.016&&this.lat<50.704)return 'de'
-      if(this.lat<50.729||this.lat<50.8&&this.lon>5.48||this.name.startsWith('Bruxelles'))return 'fr'
-    }
-    return 'nl'
-  }
+  get language(){return stationLanguage(this.code,this.country,this.name)}
+  get bilingual(){return brussels.has(this.code)}
   platform(side:number){return this.lanes.indexOf(side)+1}
   tunnelRadius(d:number){
     const radius=7.35+(this.lanes.length===4?11.99:2.38)*(1-smooth(55,124,d))
@@ -247,7 +241,7 @@ export class Link {
         const lift=1-ramp(width,width+span,Math.abs(p.s-x),span<165?.112:.16)
         p.y=mix(p.y,10.142+terrain(p.x,p.z),lift)
       }
-      this.flyovers.push([x-width-Math.min(239,x-width-50)*.7,x+width-Math.min(239,s-x-width-50)*.7])
+      this.flyovers.push([x-width-Math.min(239,x-width-50)*.7,x+width+Math.min(239,s-x-width-50)*.7])
     }
     for(let i=0;i<this.pts.length;i++){
       const p=this.pts[i],l=this.pts[i-1]||p,r=this.pts[i+1]||p

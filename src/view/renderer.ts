@@ -138,7 +138,7 @@ export class World {
     this.atlas.root.visible=!diagram
     if(!diagram)this.atlas.update(sim,camera,this.pixel,this.wind,this.life,landscape.sea.position.y,this.districts)
     this.country.update(camera,this.wind,this.quality,this.life)
-    this.roads.update(sim,camera,this.life)
+    this.roads.update(sim,camera,this.life,this.districts)
     this.trains.update(sim,camera)
     this.lights.update(camera,sim,this.districts,this.pixel,landscape.fog.density,this.roads.traffic)
     const c=camera.camera

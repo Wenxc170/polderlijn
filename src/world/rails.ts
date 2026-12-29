@@ -5,6 +5,10 @@ import { clamp, Grid, mix, smooth, terrain, type Pose, type XZ } from '../core/m
 import { Simulation } from '../core/sim.ts'
 import type { CameraRig } from '../view/camera.ts'
 import { makeVerge, RoadTraffic, type Verge } from './roadside.ts'
+import { Highways } from './highways.ts'
+import { Crossing, polder } from '../core/crossing.ts'
+import { overweg } from './overweg.ts'
+import type { StationDistricts } from './district.ts'
 import type { Geography } from './geography.ts'
 import { crossing, liftHalf, liftHeight, type RiverMotion } from './bridges.ts'
 
@@ -191,9 +195,10 @@ interface TrackTile extends XZ {
   lifts:T.Object3D[]
   waterways:RiverMotion[]
 }
-function buildTile(tile:TrackTile,geo:Geography){
+function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing){
   const {start,end,e}=tile
   const root=tile.root=new T.Group()
+  if(e===gate.rail&&start<=polder.track&&end>polder.track)tile.waterways.push(overweg(root,gate))
   const b=new Batch(),ballast=new Batch(),cable=new Batch(),ties=new Instances(sleeperGeo)
   const steps=Math.max(1,Math.ceil((end-start)/6.1))
   const cuts=Array.from({length:steps+1},(_,i)=>start+i*(end-start)/steps)
@@ -239,8 +244,14 @@ function buildTile(tile:TrackTile,geo:Geography){
         parallel(part,p,q,k*width,.76,.22,.19,0x365866)
       }
       if(Math.abs(s-(flyover[0]+flyover[1])*.5)>28&&i%4===0){
-        part.cylinder(p.x,(p.y-1.4)*.5,p.z,1.24,p.y-.6,0xadafae,1.35,8)
-        parallel(part,p,e.point(s+2),0,-1.54,width*1.62,1.09,0x9c9d96)
+          let room=true
+          net.proximity.visit(p.x,p.z,31,r=>{
+            if(r.link!==e&&(r.x-p.x)**2+(r.z-p.z)**2<30**2)room=false
+          })
+          if(room){
+            part.cylinder(p.x,(p.y-1.4)*.5,p.z,1.24,p.y-.6,0xadafae,1.35,8)
+            parallel(part,p,e.point(s+2),0,-1.54,width*1.62,1.09,0x9c9d96)
+          }
       }
     }
     if(!elevated && !underground && approach>55) {
@@ -299,7 +310,7 @@ function buildTile(tile:TrackTile,geo:Geography){
         }
       }
     }else if(e.wired&&approach>119) {
-      if(!last || s-anchor>33){
+      if((!last || s-anchor>33)&&(gate.rail!==e||Math.abs(s-polder.track)>8.4)){
         post(part,p,width+.31,!single)
         last=p;anchor=s
       }
@@ -347,10 +358,14 @@ export class Railway {
   frame=0
   geo:Geography
   traffic:RoadTraffic
+  gate:Crossing
+  highways:Highways
   water:T.Material
   constructor(net:Network,scene:T.Scene,geo:Geography,water:T.Material){
     this.geo=geo;this.water=water
     this.traffic=new RoadTraffic(scene)
+    this.gate=new Crossing(net)
+    this.highways=new Highways(net,geo,this.group)
     for(const l of this.lamps)this.group.add(l)
     for(const e of net.links){
       const count=Math.ceil(e.length/span)
@@ -362,12 +377,13 @@ export class Railway {
     }
     scene.add(this.group)
   }
-  update(sim:Simulation,rig:CameraRig,life:number) {
+  update(sim:Simulation,rig:CameraRig,life:number,districts:StationDistricts) {
     const center=rig.center
     const frame=++this.frame
     const radius=rig.inside?886:717
     const lampCounts=[0,0,0]
     if(rig.distance<835){
+      if((this.gate.center.x-center.x)**2+(this.gate.center.z-center.z)**2<970**2)this.gate.update(sim,life)
       const distance=(t:TrackTile)=>(t.x-center.x)**2+(t.z-center.z)**2
       const visible:TrackTile[]=[]
       this.grid.visit(center.x,center.z,radius,t=>{if(distance(t)<radius*radius)visible.push(t)})
@@ -378,7 +394,7 @@ export class Railway {
           const dSq=distance(t)
           if(added>=1&&(dSq>320**2||!canStreamBuild(false)))continue
           const t0=performance.now()
-          buildTile(t,this.geo)
+          buildTile(t,this.geo,sim.net,this.gate)
           added++
           t.verge=makeVerge(t.root!,sim.net,this.geo,this.water,t.e,t.start,t.end)
           this.group.add(t.root!)
@@ -418,7 +434,8 @@ export class Railway {
         release(t.root!);t.root=undefined;t.verge=undefined;t.signals=[];t.lifts=[];t.waterways=[];this.active.delete(t)
       }
     }
-    this.traffic.update(this.active,life,rig,sim.weather.wind)
+    this.highways.update(rig)
+    this.traffic.update(this.active,life,rig,sim.weather.wind,this.highways.visible,districts,this.gate)
   }
 }
 

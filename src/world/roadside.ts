@@ -7,10 +7,15 @@ import { regionAt, type Geography } from './geography.ts'
 import { foliage } from './hamlets.ts'
 import type { CameraRig } from '../view/camera.ts'
 import {TrackGarden,rustle} from './margins.ts'
+import {planRoad,roadAt,slot,type RoadNode,type RoadRun} from './roadPlan.ts'
+import {nearHighways,underRoad,type Viaduct} from './highways.ts'
+import {roadLandmarks} from './roadBridges.ts'
+import {headway,polder,sideStreet,type Crossing} from '../core/crossing.ts'
+import type {StationDistricts} from './district.ts'
 
 const lanePaint=0xfffae3
-const sign=(l:Link)=>l.id%2===0?1:-1
-type Lane={a:number,b:number,x:number,z:number,side:number,openA:boolean,openB:boolean}
+const convoy=[5,0,2,1]
+type Lane={a:number,b:number,side:number,openA:boolean,openB:boolean,run:RoadRun}
 export type Verge={paths:Lane[],link:Link,garden:T.Group}
 const hedge=prefab('shrub-row',()=>{
   const b=new Batch()
@@ -53,52 +58,138 @@ function railMarker(b:Batch,p:Pose,dist:number){
     }
   })
 }
+const sidePoint=(p:Pose,z:number,h=0):Pt=>[p.x-p.dz*z,p.y+h,p.z+p.dx*z]
+function turningPlace(b:Batch,p:Pose,dir:number,shore:boolean){
+  const tilt=Math.atan2(p.dz,p.dx)+(dir===1?0:Math.PI)
+  b.at(p.x,p.y,p.z,tilt,()=>{
+    // A paved turning head and a low fence on the bank, clear of the track.
+    b.cylinder(-5.65,-.079,0,5.74,.452,shore?0x99836c:0xc6bfa6,5.74,16)
+    b.cylinder(-5.65,.143,0,5.1,.047,shore?0x897765:0x676b69,5.1,16)
+    for(const z of [-3.6,-1.23,1.23,3.6]){
+      b.box(-1.37-Math.abs(z)*.53,.561,z,.21,.976,.21,0x5b5241)
+      b.box(-1.37-Math.abs(z)*.53,1.054,z,.233,.137,.236,0xf8eed1)
+    }
+    if(shore)for(const k of [-1,1]){
+      b.box(-2.46,.793,1.944*k,.101,.146,3.84,0x986b46)
+      b.box(-2.46,.949,1.944*k,.12,.097,3.84,0xe9d7ad)
+    }
+    b.box(-8,1.131,-3.93,.097,2.224,.096,0x8d9290)
+    b.box(-8,2.069,-3.93,.117,.798,.721,0x1a6491)
+    b.box(-8.07,2.04,-3.93,.034,.483,.103,0xf8f4df)
+    b.box(-8.076,2.245,-3.93,.041,.129,.51,0xf25a41)
+  })
+}
+function deck(b:Batch,p:RoadNode,q:RoadNode,side:number,e:Link,i:number,net:Network){
+  const width=5.3,center=side*.88
+  const moerdijk=e.code==='DDZD–ZLW'&&p.d<1400
+  for(const k of [-1,1]){
+    const z=center+k*width
+    const l=sidePoint(p,z,.122),r=sidePoint(q,z,.122)
+    b.face(l,r,sidePoint(q,z,-.721),sidePoint(p,z,-.721),0x9e9c8c)
+    b.beam(sidePoint(p,z,.153),sidePoint(q,z,.153),.274,0xd3d0bd,.278)
+    b.beam(sidePoint(p,z,1.122),sidePoint(q,z,1.122),.132,0x416472,.14)
+    b.beam(sidePoint(p,z,.724),sidePoint(q,z,.724),.089,0x729190,.097)
+    b.beam(l,sidePoint(p,z,1.126),.113,0x384f54)
+    if(p.lift>1){
+      if(moerdijk)b.beam(sidePoint(p,z,-.755),sidePoint(q,z,-.755),1.092,0x3c6b80,.297)
+      else b.beam(sidePoint(p,z,-.633),sidePoint(q,z,-.633),.281,0x337371,.178)
+    }
+  }
+  strip(b,q,p,center,width*2,0x665d51,-.702)
+  if(e.code==='GDM–ZBM'&&Math.abs(p.d-1312)<77)return
+  if(i%7!==0||p.lift<1.04||e.bridges.some(([a,c])=>Math.abs(p.d-(a+c)*.5)<32)||!net.clear(p.x,p.z,14.2))return
+  b.at(p.x,p.y,p.z,Math.atan2(p.dz,p.dx),()=>{
+    const h=p.lift+1.4
+    b.box(0,-.899,center,2.073,.728,9.742,0xb5ad99)
+    for(const k of [-1,1]){
+      b.cylinder(0,-1.03-h/2,center+3.079*k,.825,h,0x97968c,1.017,8)
+      b.cylinder(0,-p.lift-.457,center+3.079*k,1.217,.88,0x63736d,1.21,8)
+    }
+  })
+}
+function layRoad(b:Batch,e:Link,run:RoadRun,side:number,start:number,end:number,paths:Lane[],woods:boolean,net:Network){
+  const {first,last,nodes}=run
+  const left=run.openA||!!run.turnA,right=run.openB||!!run.turnB
+  const transverse=e.code===polder.rail
+  if(nodes[first].d>=end||nodes[last].d<start)return
+  let lo=-1,hi=0
+  for(let i=first;i<last;i++){
+    const p=nodes[i],q=nodes[i+1],mid=(p.d+q.d)/2
+    if(mid<start)continue
+    if(mid>=end)break
+    if(lo<0)lo=i
+    hi=i+1
+    const elevated=p.lift>.37||q.lift>.37
+    const tail=!left&&i===first||!right&&i===last-1
+    if(tail){
+      const begin=i===first
+      const edge=begin?p:q,dir=begin?-1:1
+      const pad=roadAt(run,edge.s-dir*5.53)
+      turningPlace(b,{...pad,x:pad.x+dir*5.53*pad.dx,z:pad.z+dir*5.53*pad.dz},dir,!!nodes[i+(begin?-1:2)]?.wet)
+      continue
+    }
+    const taper=Math.min(left?1:(i-first)/3,right?1:(last-1-i)/3,1)
+    const shoulder=sidePoint(p,-side*3.688)
+    if(run.crossAt!==undefined&&mid>polder.at-26.7&&mid<polder.at-15){
+      strip(b,p,q,0,7.1,0x555c5e,.179)
+      continue
+    }
+    strip(b,p,q,0,8.273,0xc0b68b,.092)
+    strip(b,p,q,0,6.927,0x555c5e,.135)
+    if(transverse&&Math.abs(mid-polder.track)<7)continue
+    if(run.crossAt!==undefined&&Math.abs(mid-polder.at)<6){
+      strip(b,p,q,4.88*side,1.982,0x555c5e,.135)
+      continue
+    }
+    if(taper>.56){
+      strip(b,p,roadAt(run,mix(p.s,q.s,.55)),0,.117,lanePaint,.174)
+      for(const k of [-1,1])strip(b,p,q,3.134*k,.115,lanePaint,.163)
+    }
+    strip(b,p,q,4.84*side,1.884,0xae5340,.135)
+    strip(b,p,q,5.825*side,.117,lanePaint,.165)
+    if(elevated)deck(b,p,q,side,e,i,net)
+    else{
+      if(woods||p.lift||q.lift||p.y-p.ground>.035||q.y-q.ground>.035)for(const k of [-1,1]){
+        const w=k*(k===side?5.896:4.113)
+        b.face(sidePoint(p,w,.1),sidePoint(q,w,.1),sidePoint(q,w,-1.07),sidePoint(p,w,-1.07),0x918863)
+      }
+      if(i%2===0&&taper>.85)barrier(b,{...p,x:shoulder[0],z:shoulder[2]},i%4)
+    }
+  }
+  if(lo>=0)paths.push({run,side,a:nodes[lo].s,b:nodes[hi].s,openA:lo>first,openB:hi<last})
+}
 export function makeVerge(parent:T.Group,net:Network,geo:Geography,mat:T.Material,e:Link,start:number,end:number):Verge{
   const middle=e.point((start+end)*.5)
   const r=new Rng(e.id*731+Math.floor(start)*19)
   const region=regionAt(middle.x,middle.z)
   const woods=['vel','east','ardennes','luxe','minette','moselle','walloon','hills'].includes(region)
   const wet=['gron','fries','delta','noord','bulb','flevo','dam','flCoast','scheldt'].includes(region)
-  const road=sign(e),roadZ=road*20.6
+  const plan=planRoad(net,geo,e),road=plan.side
   const b=new Batch(),ditch=new Batch(),shrubs=new Instances(hedge),trees=new Instances(woods?roadsideTree:poplar)
   const paths:Lane[]=[]
   const n=Math.ceil((end-start)/6.2),step=(end-start)/n
-  let active:Lane|undefined
+  for(const run of plan.runs){
+    layRoad(b,e,run,road,start,end,paths,woods,net)
+    roadLandmarks(parent,b,e,run,road,start,end)
+  }
+  if(plan.other)for(const run of plan.other.runs)layRoad(b,e,run,-road,start,end,paths,woods,net)
   const a=e.a.tunnel?258:e.a.canal||e.a.urban?177:124
   const z=e.length-(e.b.tunnel?258:e.b.canal||e.b.urban?177:124)
-  const clear=(p:Pose,w:number)=>geo.dry(p.x,p.z)&&net.clear(p.x,p.z,w)
+  const crossings=nearHighways(net,middle.x,middle.z,250),atCrossing=e.code===polder.rail
+  const clear=(p:Pose,w:number)=>geo.dry(p.x,p.z)&&net.clear(p.x,p.z,w)&&!crossings.some(o=>underRoad(o,p.x,p.z,2.5))
   const garden=new TrackGarden(e,region,start,-road,clear)
   for(let i=0;i<n;i++){
     const d=start+i*step,m=d+.5*step
-    if(m<a||m>z||e.isUnderground(m)||e.bridges.some(([lo,hi])=>m>lo-14&&m<hi+14)){active=undefined;continue}
-    const p=edgePoint(e,d,roadZ),q=edgePoint(e,d+step,roadZ)
-    const ok=clear(p,11.4)&&clear(q,11.4)&&geo.dry(p.x-p.dz*road*5,p.z+p.dx*road*5)
-    if(ok){
-      if(!active){active={a:d,b:d+step,x:p.x,z:p.z,side:road,openA:i===0,openB:false};paths.push(active)}
-      active.b=d+step
-      active.openB=i===n-1
-      const c=0x555c5e
-      strip(b,p,q,0,8.273,0xc0b68b,.092)
-      strip(b,p,q,0,6.927,c,.135)
-      const halfway=edgePoint(e,d+step*.55,roadZ)
-      strip(b,p,halfway,0,.117,lanePaint,.174)
-      for(const k of [-1,1])strip(b,p,q,3.134*k,.12,lanePaint,.163)
-      strip(b,p,q,4.84*road,1.884,0xae5340,.135)
-      strip(b,p,q,5.825*road,.117,lanePaint,.165)
-      if(woods)for(const k of [-1,1]){
-        const w=k===road?5.896:4.113
-        const rim=(u:Pose,h:number):Pt=>[u.x-u.dz*k*w,u.y+h,u.z+u.dx*k*w]
-        b.face(rim(p,.081),rim(q,.081),rim(q,-.451),rim(p,-.451),0x8d855e)
+    if(atCrossing&&Math.abs(m-polder.track)<27)continue
+    if(plan.other||m<a||m>z||e.isUnderground(m)||e.bridges.some(([lo,hi])=>m>lo-14&&m<hi+14))continue
+    const ok=plan.runs.some(({nodes,first,last})=>m>=nodes[first].d&&m<=nodes[last].d)
+    if(ok&&(i%4===0||!wet&&i%3===1)){
+      const t=edgePoint(e,d,road*13.1)
+      if(clear(t,9.17)){
+        const h=r.range(.72,1.48)
+        trees.put(t.x,t.y-.132,t.z,r.range(0,TAU),h,h,h,r.pick(grasses))
       }
-      if(i%2===0)barrier(b,edgePoint(e,d,roadZ-3.705*road),i%4)
-      if(i%4===0||!wet&&i%3===1){
-        const t=edgePoint(e,d,road*13.1)
-        if(clear(t,9.17)){
-          const h=r.range(.72,1.48)
-          trees.put(t.x,t.y-.132,t.z,r.range(0,TAU),h,h,h,r.pick(grasses))
-        }
-      }
-    }else active=undefined
+    }
     const canal=-(wet?17.2:14.4)*road
     const l=edgePoint(e,d,canal),u=edgePoint(e,d+step,canal)
     const drained=!woods&&clear(l,10)&&clear(u,10)
@@ -155,11 +246,44 @@ export class RoadTraffic {
       this.pool.push(mesh);scene.add(mesh)
     }
   }
-  update(active:Iterable<{root?:T.Group,verge?:Verge,x:number,z:number}>,time:number,rig:CameraRig,wind:number){
+  update(active:Iterable<{root?:T.Group,verge?:Verge,x:number,z:number}>,time:number,rig:CameraRig,wind:number,roads:Viaduct[],districts:StationDistricts,gate:Crossing){
     rustle(time,wind)
     const {matrix:m,pool,lights}=this
     for(const it of pool)it.count=0
     lights.length=0
+    for(const [st,district] of districts.visible){
+      const dx=st.axis.x,dz=st.axis.z,angle=Math.atan2(dz,dx),stride=slot(st)
+      for(const road of district.props.avenues)for(const k of [-1,1]){
+        const {lo,hi,left,right}=road,head=k*time*stride/headway
+        for(let i=Math.ceil((lo-head)/stride);i<(hi-head)/stride;i++){
+          const u=head+i*stride,p=st.local(u,road.z+k*1.567)
+          const size=smooth(0,5,Math.min(left?6:u-lo,right?6:hi-u))
+          m.makeRotationY(-angle+(k===1?0:Math.PI))
+          m.scale(this.vector.setScalar(size));m.setPosition(p.x,road.y,p.z)
+          const mesh=pool[convoy[mod(i*k,4)]]
+          if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,m)
+          if(size>.66)lights.push({x:p.x,y:road.y+.822,z:p.z,dx:dx*k,dz:dz*k})
+        }
+      }
+    }
+    for(const h of roads)for(const k of [-1,1]){
+      const dir=k
+      for(let j=0;j<(h.wide?2:1);j++){
+        const gap=67+h.id%26+14*j
+        const shift=k*(j?2.453:h.wide?6.064:2.286)
+        const head=time*dir*(h.wide?20.8+5.5*j:16.5)+h.id*21+k*17+42*j
+        for(let n=Math.ceil((h.lo-head)/gap);n<(h.hi-head)/gap;n++){
+          const p=roadAt(h.run!,n*gap+head,shift)
+          if((p.x-rig.center.x)**2+(p.z-rig.center.z)**2>609**2)continue
+          const mesh=pool[mod(n*3+dir*13+j+h.id,7)]
+          m.makeRotationY(-h.angle+(dir===1?0:Math.PI))
+          m.multiply(this.slope.makeRotationZ(Math.atan(p.grade*dir)))
+          m.setPosition(p.x,p.y+.204,p.z)
+          if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,m)
+          lights.push({x:p.x,y:p.y+1.046,z:p.z,dx:p.dx*dir,dz:p.dz*dir})
+        }
+      }
+    }
     for(const tile of active){
       if(!tile.root?.visible||!tile.verge)continue
       const {link:e,paths}=tile.verge
@@ -169,26 +293,29 @@ export class RoadTraffic {
         if(len<22&&!l.openA&&!l.openB)continue
         for(const k of [-1,1,0]){
           const bike=k===0
-          const spacing=bike?119:62+e.id%42
+          const flow=bike?undefined:l.run.flow
+          const spacing=flow?.step??(bike?119:62+e.id%42)
           const dir=bike?(e.id%3===0?1:-1):k
           const travel=time*dir*(bike?3.91:12+(e.id+dir)%5)
-          const head=travel+e.id*74+dir*32+(bike?51:0)
-          const shift=l.side*(bike?25.41:20.6)+dir*(bike?.37:1.567)
+          const head=flow?flow.start+dir*time*spacing/headway:travel+e.id*74+dir*32+(bike?51:0)
+          const shift=(bike?l.side*4.84:0)+dir*(bike?.37:1.567)
           const first=Math.ceil((l.a-head)/spacing)
           for(let index=first;index<(l.b-head)/spacing;index++){
-            const d=index*spacing+head
-            const p=edgePoint(e,d,shift)
+            const raw=index*spacing+head
+            let d=raw
+            if(l.run.crossAt!==undefined)d=gate.distance(raw,l.run.crossAt,dir,flow?spacing/headway:3.91,spacing,time,bike)
+            if(l.run.sideAt!==undefined&&flow)d=sideStreet(raw,l.run.sideAt,dir,spacing,flow.start)
+            const p=roadAt(l.run,d,shift)
             const dist=(p.x-rig.center.x)**2+(p.z-rig.center.z)**2
             if(dist>(bike?315:595)**2)continue
-            const gap=Math.min(l.openA?8:d-l.a,l.openB?8:l.b-d)
-            const scale=smooth(0,6,gap)
-            const q=edgePoint(e,d+1.85,shift)
-            const angle=Math.atan2(q.z-p.z,q.x-p.x)
+            const gap=Math.min(l.openA||flow?.joinA?9:raw-l.a,l.openB||flow?.joinB?9:l.b-raw)
+            const scale=smooth(1.5,7.4,gap)
+            const angle=Math.atan2(p.dz,p.dx)
             m.makeRotationY(-angle+(dir<0?Math.PI:0))
-            m.multiply(this.slope.makeRotationZ(Math.atan((q.y-p.y)*dir/1.85)))
+            m.multiply(this.slope.makeRotationZ(Math.atan(p.grade*dir)))
             m.scale(this.vector.setScalar(scale))
             m.setPosition(p.x,p.y+.15,p.z)
-            const mesh=pool[bike?7+mod(index,3):mod(index*5+dir*9+e.id,7)]
+            const mesh=pool[bike?7+mod(index,3):flow?convoy[mod(index*dir,4)]:mod(index*5+dir*9+e.id,7)]
             if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,m)
             if(!bike&&scale>.66)lights.push({x:p.x,y:p.y+.97,z:p.z,dx:p.dx*dir,dz:p.dz*dir})
           }

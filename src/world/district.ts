@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Rng, TAU, clamp, dist2, terrain, smooth, type XZ } from '../core/math.ts'
+import { Grid, Rng, TAU, clamp, dist2, terrain, smooth, type XZ } from '../core/math.ts'
 import { Network, Station } from '../core/network.ts'
 import { CameraRig } from '../view/camera.ts'
 import type { Simulation } from '../core/sim.ts'
@@ -20,6 +20,9 @@ import { Landscape } from './landscape.ts'
 
 import {street, water, archBridge} from './streets.ts'
 import {southernTown} from './southTowns.ts'
+import {customYard,frontage,quayEnd,streetExtent} from './streetPlan.ts'
+import {streetsAt} from './roadPlan.ts'
+import {approachTown} from './approach.ts'
 
 function tulips(b:Batch,p:Props,x:number,y:number,z:number,length:number,width:number,angle:number){
   const r=p.rng
@@ -63,9 +66,7 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
       }
     }
   }
-  const road=big?28.46:19.75
-  const north=big?-45.75:st.code==='RTB'?-29.71:-25.71
-  const lo=st.tunnel?-111:-170,hi=st.canal?74:st.tunnel?102:151
+  const {front:road,rear:north,lo,hi}=frontage(st)
   street(b,p,lo,hi,road,y)
   street(b,p,lo,hi,north,y,0,true,metro)
   if(big){
@@ -73,7 +74,8 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     if(metro)b.slab(-6,y+.119,-23,128,4.32,0xaea994)
   }
   if(st.canal){
-    const [s1,e1]=p.bank!(-197,211,-87,Math.PI/2,24)
+    const end=quayEnd(st)
+    const [s1,e1]=p.bank!(-197,st.code==='GVC'?end:211,-87,Math.PI/2,24)
     const [s2,e2]=p.bank!(lo,75,road+18.6,0,21)
     const limit=harbour?-83:s1
     water(b,w,limit,e1,-87,24,y,Math.PI/2)
@@ -89,19 +91,19 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     archBridge(b,87,y,road,5.284,27.99)
     b.slab(65,y+.034,1,18,131,0xbdb3a2)
     b.slab(103,y+.022,0,6,166,0xa59e7e)
-    street(b,p,-147,159,-106,y,Math.PI/2,true)
-    p.cycle(-154,103,-71,y+.17,Math.PI/2,5)
+    street(b,p,-147,end,-106,y,Math.PI/2,true)
+    p.cycle(-154,Math.min(103,end),-71,y+.17,Math.PI/2,5)
     for(let j=-6;j<8;j++){
       if(j===0||j===-3||j===3)continue
       for(const x of [70.65,101.19]){
         const z=j*11.81
-        if(Math.abs(z)<13||z>32&&z<58)continue
+        if(Math.abs(z)<13||z>32&&z<58||z>end)continue
         p.lamp(x,y+.086,z-.957)
         if(j%2===0)p.tree(x,y+.085,z+2.97,r.range(5.7,9.6))
       }
     }
     cityRow(p,119,-99,y,11,Math.PI/2,7.5)
-    cityRow(p,119,25,y,12,Math.PI/2,7.36)
+    cityRow(p,119,25,y,st.code==='GVC'?5:12,Math.PI/2,7.36)
   }
   const frontZ=road+(st.canal?35.6:13.4)
   const stop=st.canal?74:st.tunnel?96:137
@@ -146,7 +148,7 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
       cityRow(p,-156,z,y,12,0,7.42)
       if(st.code!=='RTB')cityRow(p,-49.761,z,y,16,0,7.43)
       if(st.code==='LW'||st.code==='GN')northTower(st,b,p,-60.26,y,z-.523)
-      else church(b,-60.26,y,z-.523,.01)
+      else if(p.plot!(-60.26,z-.523,13))church(b,-60.26,y,z-.523,.01)
       cityRow(p,-146,z-27,y,12,0,7.546,true)
       cityRow(p,-42,z-(st.code==='RTB'?39:27),y,15,0,7.41,true)
       street(b,p,-148,68,z-(st.code==='RTB'?26.545:13.145),y,0,false,false)
@@ -184,10 +186,10 @@ function village(st:Station,b:Batch,w:Batch,p:Props,net:Network,geo:Geography){
   const fries=region==='fries'||region==='gron'||region==='flevo'
   const woods=region==='vel'||region==='east'
   const big=st.lanes.length===4,south=region==='hills'
-  const z=big?24.7:18.411
+  const {front:z,rear,lo,hi}=frontage(st)
   b.box(0,y-.061,0,87,.36,big?39:28,0xb8b29a)
-  street(b,p,-103,104,z,y,0,true,false)
-  street(b,p,-99,99,big?-41:-26,y,0,true,false)
+  street(b,p,lo,hi,z,y,0,true,false)
+  street(b,p,-99,99,rear,y,0,true,false)
   for(let j=0;j<8;j++){
     const x=-53+j*13.723
     if(Math.abs(x)>12||j%2===0)p.tree(x,y,z+5.95,r.range(4.37,7.3),r.pick(['pink','park','park']))
@@ -200,16 +202,20 @@ function village(st:Station,b:Batch,w:Batch,p:Props,net:Network,geo:Geography){
     if(i===4)continue
     house(p,r.int(0,15),x,y,BigSide(big),.038,1.28,true)
   }
-  if(!south)church(b,-29.733,y,BigSide(big)-6.33,-.12)
+  if(!south&&p.plot!(-29.733,BigSide(big)-6.33,13))church(b,-29.733,y,BigSide(big)-6.33,-.12)
   if(!woods&&!south){
     water(b,w,-102,106,z+11.249,7.933,y)
     archBridge(b,-29,y,z+11.249,3.081,10.594,Math.PI/2)
     if(bulb)tulips(b,p,9,y,z+33.509,138,34,0)
     else for(let j=0;j<4;j++)house(p,r.int(0,15),-55+18*j,y,z+27.73,Math.PI,1.173,true)
-    p.windmill(59.25,y,-67,r.range(-.32,.45),1.493)
+    const tilt=r.range(-.32,.45)
+    if(p.plot!(59.25,-67,6.3))p.windmill(59.25,y,-67,tilt,1.493)
     if(bulb)tulips(b,p,-47,y,-69,113,30,0)
     if(fries){
-      for(let i=0;i<3;i++)p.windmill(146-i*69,y,-174+i*29,.248,r.range(.85,1.37),true)
+      for(let i=0;i<3;i++){
+        const x=146-i*69,z=-174+i*29,h=r.range(.85,1.37)
+        if(p.plot!(x,z,4.3))p.windmill(x,y,z,.248,h,true)
+      }
     }
   }
   const count=woods?174:south?183:93
@@ -234,11 +240,13 @@ export class StationDistricts {
   landscape:Landscape
   geo:Geography
   tiles=new Map<Station,District>()
+  approaches=new Map<Station,District>()
+  visible=new Map<Station,District>()
   tick=0
   constructor(net:Network,scene:T.Scene,landscape:Landscape,geo:Geography){
     this.net=net;this.scene=scene;this.landscape=landscape;this.geo=geo
   }
-  build(st:Station){
+  build(st:Station,light=false){
     const root=new T.Group()
     root.position.set(st.x,0,st.z)
     root.rotation.y=-Math.atan2(st.axis.z,st.axis.x)
@@ -256,44 +264,83 @@ export class StationDistricts {
       }
       return [last(-1,start),last(1,end)]
     }
-    // Trim adjacent streets to the longest continuous interval with headroom.
-    // A road can pass underneath a viaduct or above a buried station only.
-    p.roadRange=(start,end,z,angle,r)=>{
-      const c=Math.cos(angle),s=Math.sin(angle)
-      const safe=(u:number)=>{
-        const pos=st.local(u*c-z*s,z*c+u*s)
-        if(!this.geo.dry(pos.x,pos.z))return false
-        let ok=true
-        this.net.proximity.visit(pos.x,pos.z,r+19,sample=>{
-          const {link:e,s:d}=sample
-          if(!ok)return
-          const a=Math.min(d,e.length-d)
-          const near=d<e.length*.5?e.a:e.b
-          const w=4.85+r+(e.quad?9.09:near.lanes.length===4?9.09*(1-smooth(44,124,a)):0)
-          if(dist2(pos,sample)>w*w+24)return
-          if(near.tunnel&&a<152&&e.point(d).y<st.ground-6.4)return
-          if(near.canal&&a>=72&&a<104&&e.port(near)>0&&e.point(d).y>st.ground+3.29)return
-          ok=false
-        })
-        return ok
+    const exits:{u:number,z:number}[]=[],paving=new Grid<XZ>(24),curbs:XZ[]=[]
+    // The line alongside a village can be a through line with no stop.
+    // Query the existing track index too, not just this station's edges.
+    const nearby=new Set(st.edges)
+    this.net.proximity.visit(st.x,st.z,282,q=>{if(dist2(q,st)<282**2)nearby.add(q.link)})
+    for(const link of nearby)for(const road of streetsAt(this.net,this.geo,link)){
+      const gate=link.a===st?road.a:link.b===st?road.b:undefined
+      if(gate)exits.push({u:gate.port*gate.u,z:gate.z})
+      for(const {nodes,first,last} of road.runs){
+        for(let i=first;i<=last;i++)if(dist2(st,nodes[i])<254**2){
+          const q=nodes[i],{u,v}=st.coords(q.x,q.z)
+          paving.insert(u,v,{x:u,z:v})
+          if(Math.abs(v)<104&&Math.abs(u)<189&&q.y-st.ground<4.25)curbs.push({x:u,z:v})
+        }
       }
-      const n=Math.ceil((end-start)/2.143)
-      let lo=start,hi=start,begin=start
-      for(let i=0;i<=n;i++){
-        const x=start+i*(end-start)/n
-        if(!safe(x)){begin=x+(end-start)/n;continue}
-        if(x-begin>hi-lo){lo=begin;hi=x}
+    }
+    const freePlot=(x:number,z:number,r:number)=>{
+      let clear=true
+      paving.visit(x,z,r+9,q=>{if((q.x-x)**2+(q.z-z)**2<(r+5.42)**2+10)clear=false})
+      return clear
+    }
+    p.plot=(x,z,r)=>{
+      const w=st.local(x,z)
+      return freePlot(x,z,r)&&this.net.clear(w.x,w.z,r+4.7)&&this.geo.dry(w.x,w.z)
+    }
+    const neighbours:XZ[]=[]
+    this.net.stationGrid.visit(st.x,st.z,375,q=>{
+      if(st===q||dist2(st,q)>375**2)return
+      const {u,v}=st.coords(q.x,q.z)
+      neighbours.push({x:u,z:v})
+    })
+    p.roadRange=(start,end,z,angle,r)=>{
+      let [lo,hi]=streetExtent(this.net,this.geo,st,start,end,z,angle,r)
+      if(!angle){
+        let left=false,right=st.canal
+        for(const gate of exits){
+          if(st.canal&&gate.u>0||gate.z!==z)continue
+          if(gate.u<0){lo=Math.max(lo,gate.u);left=true}
+          else{hi=Math.min(hi,gate.u);right=true}
+        }
+        if(r>5&&(!left||!right)){
+          for(const q of curbs)if(Math.abs(q.z-z)<11.84){
+            if(!left&&q.x<0)lo=Math.max(lo,q.x+9.61)
+            else if(!right&&q.x>=0)hi=Math.min(hi,q.x-9.61)
+          }
+          // Leave space between two unconnected forecourts on a tight turn.
+          for(const q of neighbours)if(Math.abs(q.x)>64){
+            const limit=(q.x*q.x+q.z*q.z-2*q.z*z)/(2*q.x)
+            if(q.x<0&&!left)lo=Math.max(lo,limit+4)
+            if(q.x>0&&!right)hi=Math.min(hi,limit-4)
+          }
+        }
       }
       return [lo,hi]
+    }
+    p.connects=(u,z,angle)=>{
+      if(angle)return
+      if(st.canal&&Math.abs(u-74)<1)return 'foot'
+      if(exits.some(g=>Math.abs(g.u-u)<1&&g.z===z))return 'through'
+    }
+    if(light){
+      approachTown(st,b,p)
+      b.add(root)
+      this.scene.add(root)
+      const tile={root,props:p,tick:this.tick}
+      this.approaches.set(st,tile)
+      return tile
     }
     p.stands=(key,x,z,width,depth,angle)=>{
       const office=key.startsWith('office'),house=key.startsWith('gable')||key.startsWith('zaan')
       if(!office&&!house&&!key.startsWith('tree')&&!key.startsWith('brush')&&!key.startsWith('lamp')&&!key.startsWith('local'))return true
       const pt=st.local(x,z)
       if(!this.geo.dry(pt.x,pt.z))return false
-      if(key.startsWith('local')&&Math.abs(x)<46)return true
-      if(Math.abs(x)<59&&Math.abs(z)>(st.lanes.length===2?9.5:17.8))return true
       const r=house?6.31*Math.max(width,depth):office?8.675*Math.max(width,depth):key.startsWith('tree')?2.017*width:.57
+      if(!freePlot(x,z,r))return false
+      if(key.startsWith('local')&&Math.abs(x)<46)return true
+      if(!house&&!office&&Math.abs(x)<59&&Math.abs(z)>(st.lanes.length===2?9.5:17.8))return true
       const spread=st.lanes.length===4?9.1*(1-smooth(44,124,Math.abs(x))):0
       if(!this.net.clear(pt.x,pt.z,4.436+spread+r))return false
       if(house||office){
@@ -327,22 +374,25 @@ export class StationDistricts {
   update(rig:CameraRig,life:number,wind:number,sim:Simulation,quality:number){
     this.tick++
     const c=rig.center,d=rig.distance
+    this.visible.clear()
     zone.value.set(100000,100000,1,0)
-    if(d<712){
+    if(d<835){
       const list:Station[]=[]
-      const reach=rig.eyeLevel?438:Math.min(407,Math.max(257,d+119))
-      this.net.stationGrid.visit(c.x,c.z,reach,s=>{
-        if(dist2(c,s)<reach*reach)list.push(s)
+      const reach=d>=712?0:rig.eyeLevel?438:Math.min(407,Math.max(257,d+119))
+      const far=rig.eyeLevel?632:Math.min(700,Math.max(372,d+216))
+      this.net.stationGrid.visit(c.x,c.z,far,s=>{
+        if(dist2(c,s)<far*far)list.push(s)
       })
       list.sort((a,b)=>dist2(a,c)-dist2(b,c))
-      if(list.length){
+      if(list.length&&dist2(list[0],c)<reach*reach){
         const st=list[0]
         zone.value.set(st.x,st.z,st.axis.x,st.axis.z)
         deck.value.set(st.ground,st.y,st.lanes.length===4?34.87:25.04)
       }
       const use:Station[]=[]
       for(const s of list){
-        if(use.length>=3||use.some(u=>dist2(s,u)<302**2))continue
+        if(use.length>=3||dist2(s,c)>=reach*reach)break
+        if(use.some(u=>dist2(s,u)<302**2))continue
         let tile=this.tiles.get(s)
         if(!tile){
           if(!canStreamBuild(use.length===0))continue
@@ -358,6 +408,28 @@ export class StationDistricts {
         for(const part of tile.props.indoor)part.visible=rig.eyeLevel
         for(const update of tile.props.updates)update(sim)
         use.push(s)
+        this.visible.set(s,tile)
+      }
+      // Connect incoming roads even when the next full-size district
+      // would overlap this one. Never delay the near station for these.
+      for(const s of list){
+        if(this.visible.has(s)||customYard(s))continue
+        let tile=this.approaches.get(s)
+        if(!tile){
+          if(!canStreamBuild())continue
+          const begin=performance.now()
+          tile=this.build(s,true)
+          recordStreamBuild(begin)
+        }
+        tile.tick=this.tick
+        tile.root.visible=true
+        this.visible.set(s,tile)
+      }
+    }
+    for(const [s,t] of this.approaches)if(t.tick!==this.tick){
+      t.root.visible=false
+      if(t.tick<this.tick-300||this.approaches.size>16){
+        release(t.root);this.approaches.delete(s)
       }
     }
     for(const [s,t]of this.tiles)if(t.tick!==this.tick){

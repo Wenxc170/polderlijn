@@ -1,5 +1,7 @@
 # Polderlijn · 本机验收
 
+> 本文记录最初的双版本验收。当前 1.3 的联运版、道路与声音测试见 [1.3 交接与实测](UPDATE-1.3.md)。
+
 2026 年 12 月 28 日在 Windows 的 Edge 159.0.4402.78、WebGL 2、NVIDIA GeForce RTX 5060 Ti 上运行。源码使用 Node.js 24.14.0、pnpm 11.25.0 和 Three.js r180。
 
 [联运版四视角](review/Polderlijn.jpg) · [荷兰四视角](review/Nederland.jpg) · [调度台和区间事件](review/Post-T.jpg) · [沿途风景](review/Benelux.jpg)

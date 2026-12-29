@@ -56,7 +56,10 @@ export class Props {
   root:T.Group
   rng:Rng
   stands?:(key:string,x:number,z:number,w:number,d:number,a:number)=>boolean
+  plot?:(x:number,z:number,r:number)=>boolean
   roadRange?:(start:number,end:number,z:number,angle:number,r:number)=>[number,number]
+  connects?:(u:number,v:number,angle:number)=>'through'|'foot'|undefined
+  avenues:{lo:number,hi:number,z:number,y:number,left:boolean,right:boolean}[]=[]
   bank?:(start:number,end:number,z:number,angle:number,w:number)=>[number,number]
   constructor(root:T.Group,seed:string|number){this.root=root;this.rng=new Rng(seed)}
   place(key:string,make:Shape,x:number,y:number,z:number,angle=0,s=1,h=s,d=s){
@@ -146,13 +149,14 @@ export class Props {
   lamp(x:number,y:number,z:number,angle=0){
     this.place('lamp',lamp,x,y,z,angle)
   }
-  traffic(start:number,end:number,z:number,y:number,angle=0,n=8){
+  traffic(start:number,end:number,z:number,y:number,angle=0,n=8,through=false){
     const s=this.rng
     for(const dir of [-1,1]){
       const speed=dir*s.range(5.1,8.6)
       for(let j=0;j<n;j++){
         const index=s.int(0,6)
-        this.animate('auto'+index,()=>car(index),start,end,z+dir*1.56,y,angle,speed,(j+s.range(.03,.6))*(end-start)/n)
+        const phase=(j+s.range(.03,.6))*(end-start)/n
+        if(!through)this.animate('auto'+index,()=>car(index),start,end,z+dir*1.56,y,angle,speed,phase)
       }
     }
   }

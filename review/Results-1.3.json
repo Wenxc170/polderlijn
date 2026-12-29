@@ -1,0 +1,446 @@
+{
+  "release": "1.3.0",
+  "file": {
+    "name": "Polderlijn-Benelux.html",
+    "sha256": "b7c5022d8a349c249c47810619b1a7b27fd7b82c3f1ee728cf3b1adc134d7c4e",
+    "bytes": 2086491,
+    "limit": 2097152,
+    "unused": 10661,
+    "externalRequests": 0,
+    "decoded": {
+      "clips": 1414,
+      "blocks": 56,
+      "seconds": 1125
+    }
+  },
+  "webBuild": {
+    "gzip6Bytes": {
+      "beneluxPack-CRvkd0nR.js": 44313,
+      "index-D1l5NZkM.js": 571766,
+      "index-DPRsKls0.css": 15118,
+      "voices-de-Co4HOXEj.js": 99604,
+      "voices-fr-qnPTfqFu.js": 284547,
+      "voices-nl-CRU3Zt0v.js": 310494,
+      "voices-vl-6TIAVVI6.js": 230291
+    },
+    "startupSpeechRequests": 0,
+    "lazyVoicePacks": [
+      "nl",
+      "fr",
+      "vl",
+      "de"
+    ],
+    "subtitleFallbackChecked": true
+  },
+  "browser": "159.0.4402.78",
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5060 Ti (0x00002D04) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "desktop": {
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "dpr": 1
+    },
+    "scenes": {
+      "map": {
+        "fps": 98.6,
+        "p95ms": 10.8,
+        "draws": 56,
+        "triangles": 265700,
+        "issues": 0
+      },
+      "station": {
+        "fps": 100,
+        "p95ms": 10.8,
+        "draws": 619,
+        "triangles": 1706255,
+        "issues": 0
+      },
+      "window": {
+        "fps": 100,
+        "p95ms": 10.8,
+        "draws": 579,
+        "triangles": 2081868,
+        "issues": 0
+      },
+      "fog": {
+        "fps": 100,
+        "p95ms": 10.4,
+        "draws": 613,
+        "triangles": 1660440,
+        "issues": 0
+      },
+      "cab": {
+        "fps": 98.6,
+        "p95ms": 10.7,
+        "draws": 563,
+        "triangles": 2043316,
+        "issues": 0
+      },
+      "vista46": {
+        "fps": 100.1,
+        "p95ms": 10.4,
+        "draws": 222,
+        "triangles": 593693,
+        "issues": 0
+      },
+      "vista47": {
+        "fps": 99.9,
+        "p95ms": 10.7,
+        "draws": 169,
+        "triangles": 548275,
+        "issues": 0
+      }
+    }
+  },
+  "emulatedPhone": {
+    "viewport": {
+      "width": 390,
+      "height": 844,
+      "dpr": 2
+    },
+    "scenes": {
+      "map": {
+        "fps": 98.6,
+        "p95ms": 10.9,
+        "draws": 56,
+        "triangles": 265700,
+        "issues": 0
+      },
+      "station": {
+        "fps": 100,
+        "p95ms": 11,
+        "draws": 586,
+        "triangles": 1557842,
+        "issues": 0
+      },
+      "window": {
+        "fps": 99.9,
+        "p95ms": 10.9,
+        "draws": 466,
+        "triangles": 1816946,
+        "issues": 0
+      },
+      "fog": {
+        "fps": 97.3,
+        "p95ms": 11.1,
+        "draws": 586,
+        "triangles": 1519586,
+        "issues": 0
+      },
+      "cab": {
+        "fps": 100,
+        "p95ms": 10.9,
+        "draws": 482,
+        "triangles": 1853172,
+        "issues": 0
+      }
+    }
+  },
+  "horn": {
+    "touchScreens": [
+      "1440x900",
+      "1366x768",
+      "1280x720",
+      "1024x600",
+      "980x710",
+      "768x1024",
+      "430x932",
+      "390x844",
+      "375x667",
+      "360x640",
+      "320x568",
+      "932x430",
+      "844x390",
+      "812x375",
+      "740x360",
+      "667x375",
+      "640x360",
+      "568x320",
+      "1024x480",
+      "800x600",
+      "480x800",
+      "320x480",
+      "368x647",
+      "480x320",
+      "500x480",
+      "1080x540",
+      "1000x580",
+      "1101x800",
+      "1321x800",
+      "1920x1080",
+      "736x414",
+      "771x540",
+      "665x435",
+      "886x464",
+      "1024x768",
+      "414x896"
+    ],
+    "touchPressReleasePassed": 36,
+    "minWidth": 56,
+    "minHeight": 48,
+    "minSpaceBelow": 13,
+    "heldSeconds": 12.61,
+    "dBFSAfterTwoSeconds": {
+      "326Hz": -43.03,
+      "392Hz": -42.61
+    }
+  },
+  "automaticAnnouncements": [
+    {
+      "number": "IC 2731",
+      "to": "Amsterdam Amstel",
+      "operator": "NS",
+      "late": 0,
+      "text": "Beste reizigers, het volgende station is Amsterdam Amstel.",
+      "chime": "saloon"
+    },
+    {
+      "number": "IC 409",
+      "to": "Gent-Sint-Pieters",
+      "operator": "NMBS · SNCB",
+      "late": 0,
+      "text": "Beste reizigers, het volgende station is Gent-Sint-Pieters.",
+      "chime": "saloon"
+    },
+    {
+      "number": "IC 405",
+      "to": "Ans",
+      "operator": "NMBS · SNCB",
+      "late": 0,
+      "text": "Mesdames et messieurs, prochain arrêt, Ans.",
+      "chime": "saloon"
+    },
+    {
+      "number": "IC 429",
+      "to": "Bruxelles-Midi",
+      "operator": "NMBS · SNCB",
+      "late": 0,
+      "text": "Mesdames et messieurs, prochain arrêt, Bruxelles-Midi.",
+      "chime": "saloon"
+    },
+    {
+      "number": "IC 429",
+      "to": "Bruxelles-Midi",
+      "operator": "NMBS · SNCB",
+      "late": 0,
+      "text": "Beste reizigers, het volgende station is Brussel-Zuid.",
+      "chime": "saloon"
+    },
+    {
+      "number": "TGV 9810",
+      "to": "Lille Europe",
+      "operator": "SNCF Voyageurs · TGV INOUI",
+      "late": 0,
+      "text": "Mesdames et messieurs, prochain arrêt, Lille Europe.",
+      "chime": "four"
+    },
+    {
+      "number": "ICE 312",
+      "to": "Liège-Guillemins",
+      "operator": "DB Fernverkehr · ICE",
+      "late": 7,
+      "text": "Meine Damen und Herren, unser Zug hat voraussichtlich 7 Minuten Verspätung.",
+      "chime": "saloon"
+    }
+  ],
+  "tests": {
+    "NL": 26,
+    "Benelux": 32,
+    "controls": 45,
+    "dispatch": 39,
+    "audioDesktop": 25,
+    "audioPhone": 17,
+    "browserErrors": 0
+  },
+  "roads": {
+    "links": 1129,
+    "strips": 1106,
+    "tied": 2180,
+    "through": 974,
+    "runs": 1234,
+    "segments": 149410,
+    "lakes": 80,
+    "metres": 894523,
+    "shortest": 35,
+    "viaducts": 35,
+    "wet": 0,
+    "unsafe": 0,
+    "shifts": 0,
+    "errors": 0,
+    "p95": 0.9,
+    "max": 6.5,
+    "flyovers": 22,
+    "turns": 22,
+    "contacts": 0,
+    "bothSides": 89
+  },
+  "frontages": {
+    "entries": 2161,
+    "props": 219240,
+    "samples": 968602,
+    "candidates": {}
+  },
+  "stationClearance": {
+    "stations": 1030,
+    "points": 20440711,
+    "candidates": 0,
+    "ms": 13261
+  },
+  "railGeometry": {
+    "stations": 1030,
+    "links": 1129,
+    "samples": 570174,
+    "bridges": 142,
+    "yards": 0,
+    "steep": 0,
+    "clash": 0,
+    "bend": 0,
+    "crossings": 0
+  },
+  "simulation": {
+    "hours": 24,
+    "arrivals": 132914,
+    "onTime": 78,
+    "maxBlocked": 1533,
+    "maxDelay": 3555,
+    "n": 0,
+    "errors": 0,
+    "positionGaps": 0,
+    "ghostStops": 0,
+    "incidents": 336,
+    "seed": 742398,
+    "overlappingCoachSamples": 0
+  },
+  "crossingCapture": {
+    "states": [
+      [
+        0,
+        "clear"
+      ],
+      [
+        3.1,
+        "alarm"
+      ],
+      [
+        4.6,
+        "moving"
+      ],
+      [
+        7.4,
+        "closed"
+      ],
+      [
+        16.9,
+        "moving"
+      ],
+      [
+        19,
+        "clear"
+      ]
+    ],
+    "ms": 24002.300000190735,
+    "fps": 100,
+    "width": 1440,
+    "height": 810
+  },
+  "ride22s": {
+    "description": "IC 2731, cab, 10x. Frame times in milliseconds. Hitches are frames longer than 45 ms.",
+    "original": {
+      "fps": 95.1,
+      "speed": 10,
+      "stops": [
+        "ASD",
+        "ASDM",
+        "ASA",
+        "DVD",
+        "ASB",
+        "ASHD"
+      ],
+      "frame": {
+        "count": 2090,
+        "mean": 10.4,
+        "median": 10,
+        "p95": 10.7,
+        "p99": 20.2,
+        "worst": 228.6
+      },
+      "hitchCount": 6
+    },
+    "roadAndAudio": [
+      {
+        "fps": 94.4,
+        "speed": 10,
+        "stops": [
+          "ASD",
+          "ASDM",
+          "ASA",
+          "DVD",
+          "ASB",
+          "ASHD"
+        ],
+        "frame": {
+          "count": 2074,
+          "mean": 10.5,
+          "median": 10,
+          "p95": 11,
+          "p99": 20.1,
+          "worst": 259.7
+        },
+        "hitchCount": 3
+      },
+      {
+        "fps": 94.1,
+        "speed": 10,
+        "stops": [
+          "ASD",
+          "ASDM",
+          "ASA",
+          "DVD",
+          "ASB",
+          "ASHD"
+        ],
+        "frame": {
+          "count": 2067,
+          "mean": 10.4,
+          "median": 10,
+          "p95": 10.8,
+          "p99": 20.2,
+          "worst": 81.1
+        },
+        "hitchCount": 2
+      }
+    ],
+    "finalCab": {
+      "fps": 95.4,
+      "speed": 10,
+      "stops": [
+        "ASD",
+        "ASDM",
+        "ASA",
+        "DVD",
+        "ASB",
+        "ASHD"
+      ],
+      "frame": {
+        "count": 2095,
+        "mean": 10.4,
+        "median": 10,
+        "p95": 10.8,
+        "p99": 20,
+        "worst": 391.1
+      },
+      "hitchCount": 2
+    }
+  },
+  "guide": {
+    "screens": [
+      1440,
+      1080,
+      390,
+      320
+    ],
+    "views": 8,
+    "audioExamples": 9,
+    "video": "Overweg-1.3.mp4"
+  }
+}

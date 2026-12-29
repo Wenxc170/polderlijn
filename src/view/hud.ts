@@ -22,7 +22,7 @@ const make=()=>`<header class="top-left">
 <div class="right-edge">
   <div class="explore">
     ${button('map','map',benelux?'跨境路网':'全国路网',false,'0')}
-    ${button('views','picture','风景手册',false,'G')}
+    ${button('views','picture','旅行手册',false,'G')}
     ${button('dispatch','signal','调度中心',false,'D')}
     <b id="count"></b>
   </div>
@@ -35,6 +35,9 @@ const make=()=>`<header class="top-left">
 <div id="route-menu" hidden></div>
 <div id="tour" hidden></div>
 <div id="journey" hidden></div>
+<div id="broadcast" role="status" aria-live="polite" aria-atomic="true" hidden>
+  ${icon('speaker',18)}<div><b></b><small></small></div><span></span>
+</div>
 <div class="ride-actions"></div>
 <nav class="views">${(Object.keys(views) as ViewMode[]).map((m,i)=>button(m,m,views[m],true,String(i+1))).join('')}</nav>
 <div id="perf"></div>

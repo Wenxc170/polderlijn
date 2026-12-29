@@ -28,7 +28,7 @@ function departureDisplay(p:Props,st:Station,perron:PlatformBoards){
     g.fillRect(0,0,768,45)
     g.font='bold 32px Arial'
     g.fillStyle=['LU','DE','FR'].includes(st.country)?'#ffffff':'#102958'
-    g.fillText(st.name.startsWith('Bruxelles')?'Départs  ·  Vertrek':st.language==='fr'?'Départs':st.language==='de'?'Abfahrt':'Vertrek',18,34)
+    g.fillText(st.bilingual?'Départs  ·  Vertrek':st.language==='fr'?'Départs':st.language==='de'?'Abfahrt':'Vertrek',18,34)
     g.fillText(now,646,34)
     const rows=sim.board(st,16)
     perron.draw(st,rows,sim.weather.clock,sim.weather.odd)
@@ -309,7 +309,7 @@ function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
   }
 }
 const metalCap=0xb1b5af
-function bufferStops(b:Batch,st:Station){
+export function bufferStops(b:Batch,st:Station){
   const port=st.edges[0].port(st)
   if(st.edges.some(e=>e.port(st)!==port))return
   const out=-port

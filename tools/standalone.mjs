@@ -42,8 +42,32 @@ try{
   await checkMap(1030)
   await click('settings')
   assert.equal(await page.locator('[data-action="area-nl"]').count(),0)
+  await click('sample-nl')
+  await page.locator('#pa-readout span[lang="nl-NL"]').waitFor({state:'visible'})
+  assert.match(await page.locator('#pa-readout').innerText(),/Delft/)
+  await click('sample-nl')
+  const sounds=await page.evaluate(async()=>{
+    let clips=0,blocks=0,seconds=0
+    const ctx=new OfflineAudioContext(1,1,12000)
+    for(const id of ['nl','vl','fr','de']){
+      const {data,index,rate}=await globalThis.__polderPack('pa-'+id)
+      const durations=[]
+      for(const raw of data){
+        const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0))
+        const buffer=await ctx.decodeAudioData(bytes.buffer)
+        durations.push(buffer.duration);blocks++
+      }
+      for(const [name,[part,start,len]] of Object.entries(index)){
+        if(durations[part]<(start+len)*.01-.025)throw Error('Truncated '+name)
+        clips++;seconds+=len*.01/rate
+      }
+    }
+    return {clips,blocks,seconds:Math.round(seconds)}
+  })
+  assert(sounds.clips>1030&&sounds.blocks>4)
+  console.log('All embedded speech blocks decoded:',sounds)
   await page.close()
-  results.push({edition,bytes:statSync(file).size,board:text,station:count})
+  results.push({edition,bytes:statSync(file).size,board:text,station:count,sounds})
   console.log('Offline OK',edition,text.replaceAll('\n',' '))
   assert.deepEqual(errors,[])
   assert.deepEqual(network,[])

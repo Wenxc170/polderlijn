@@ -4,6 +4,9 @@ import {inspectDistricts} from './clearance.mjs'
 import {interact} from './interaction.mjs'
 import {exercise} from './signals.mjs'
 import {budget} from './budget.mjs'
+import {listening,aircheck} from './listening.mjs'
+import {surveyRoads} from './roads.mjs'
+import {surveyFrontages} from './frontages.mjs'
 import {existsSync,mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -14,7 +17,8 @@ mkdirSync(dir,{recursive:true})
 const mobile=tag.startsWith('mobile'),tablet=tag.startsWith('tablet')
 const width=Number(process.env.W||(mobile?390:tablet?980:1440)),height=Number(process.env.H||(mobile?844:tablet?710:900))
 const standalone=tag.includes('file-')
-const built=standalone?join(root,'Polderlijn-Benelux.html'):join(root,'dist','index.html')
+const built=tag.startsWith('before-')?join(root,'.cache','Polderlijn-1.2.html')
+  :standalone?join(root,'Polderlijn-Benelux.html'):join(root,'dist','index.html')
 const url=pathToFileURL(built)
 url.search='?review=1'
 const browser=await launch(),errors=[],results={}
@@ -31,7 +35,7 @@ try {
   page.on('requestfailed',r=>{console.log(r.url().slice(0,130),r.failure());errors.push(r.url().slice(0,130))})
   results.viewport={width,height,dpr:mobile?2:1}
   console.log(results.browser=browser.version(),results.gpu=await checkGL(page))
-  if(standalone&&!existsSync(built))throw Error('Standalone release missing: '+built)
+  if((standalone||tag.startsWith('before-'))&&!existsSync(built))throw Error('Standalone release missing: '+built)
   if(!existsSync(built)){
     await page.setContent('<canvas></canvas>')
     console.log('WebGL check before first build')
@@ -40,6 +44,18 @@ try {
     await page.waitForFunction(()=>window.polder?.ready)
     for(const preset of (process.argv.length>3 ? process.argv.slice(3) : ['map','station','window','fog'])){
       if(!/^[a-z0-9_-]+$/i.test(preset))throw Error('Invalid preset')
+      if(preset==='aircheck'){
+        results.liveAudio=await aircheck(page,dir)
+        continue
+      }
+      if(preset==='listening'){
+        results.audio=await listening(page,dir,mobile)
+        continue
+      }
+      if(preset==='roads'){
+        results.roads=await surveyRoads(page,dir)
+        continue
+      }
       if(preset==='signals'){
         results.signals=await exercise(page,dir)
         continue
@@ -59,6 +75,10 @@ try {
         })
         writeFileSync(join(dir,'bridges.json'),JSON.stringify(list,null,2))
         console.log('bridges',list.length)
+        continue
+      }
+      if(preset==='frontages'){
+        results.frontages=await surveyFrontages(page,dir)
         continue
       }
       if(preset==='clearance'){
@@ -249,6 +269,32 @@ try {
             camera.dest={...st.local(x,t.platform+k*1.519),y:st.y+1.966,pitch:.149,dist:view==='wide'?22:6.87,yaw:(view==='wide'?.31:0)+(k===1?0:Math.PI)-Math.atan2(st.axis.z,st.axis.x)}
             camera.snap()
           }
+        }else if(action==='overweg'){
+          game.hud.speed=0
+          sim.weather.auto=sim.events=false
+          const {gate}=game.world.roads
+          const [age,yaw=109,pitch=32,range=67,hour=10]=name.split('_').slice(1).map(Number)
+          if(sim.elapsed>age+1)throw Error('Gate frames require increasing simulation times')
+          while(sim.elapsed<age-.001){
+            const dt=Math.min(.333,age-sim.elapsed)
+            sim.update(dt);game.world.life+=dt/3;gate.update(sim,game.world.life)
+          }
+          const p=gate.center
+          sim.weather.set(hour,'sun',true)
+          camera.free()
+          camera.dest={x:p.x,z:p.z,y:1.92,pitch:pitch/100,dist:range,yaw:yaw/100-Math.atan2(p.dz,p.dx)}
+          camera.snap()
+          return {alarm:gate.alarm,down:gate.down}
+        }else if(action==='road'){
+          const e=sim.net.links.find(l=>l.a.code+'-'+l.b.code===param)
+          if(!e)throw Error('Unknown road corridor '+param)
+          const [d,r,yaw=15,pitch=107,hour=12,z=0]=name.split('_').slice(2).map(Number)
+          const p=e.point(d,z)
+          sim.weather.set(hour,'sun',true);sim.weather.auto=sim.events=false
+          game.hud.speed=0
+          camera.free()
+          camera.dest={x:p.x,y:p.y+1.2,z:p.z,pitch:pitch/100,dist:r||295,yaw:yaw/100-Math.atan2(p.dz,p.dx)}
+          camera.snap()
         }else if(action==='yard'){
           const [u,z,r,yaw,pitch,hour,age]=name.split('_').slice(2).map(Number)
           const st=sim.net.byCode[param]
