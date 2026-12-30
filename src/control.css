@@ -205,11 +205,14 @@
 }
 
 .rail-diagram.fit .rail-chart{width:100%;height:100%;min-width:0}
+.rail-diagram.fit .rail-chart:has([data-bank-title]){height:auto;min-width:700px}
 .rail-diagram:not(.fit) .rail-chart{min-width:1010px}
 .rail-view button:last-child{padding:0 9px}
 .rail-caption button.hot{background:var(--g);color:var(--ink)}
 @media(max-width:795px){
  .rail-diagram.fit .rail-chart{min-width:700px;height:auto}
+ .rail-diagram.fit [data-bank-title] text{font-size:13px}
+ .rail-diagram.fit [data-bank-title] text:first-of-type{font-size:14px}
  .rail-diagram:not(.fit) .rail-chart{min-width:885px}
  .rail-view button:last-child{padding:0 5px}
 }
@@ -219,6 +222,27 @@
 @media(min-width:796px) and (max-width:1040px){.rail-view button{font-size:11px;padding:0 6px}.rail-station h2{font-size:20px}}
 @media(max-width:520px){.rail-view button{padding:0 6px}.rail-view:has(button:nth-child(4)) button{font-size:10.5px}.rail-station:has(button:nth-child(4)) span{max-width:calc(100vw - 295px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media(max-width:355px){.rail-station:has(button:nth-child(4)) span{display:none}}
+
+/* Let long station plans scroll instead of shrinking all rows to fit. */
+@media(min-width:796px) and (max-width:1119px),(min-width:796px) and (max-height:655px){
+ .rail-diagram.fit [data-bank-title] text{font-size:13px}
+ .rail-diagram.fit [data-bank-title] text:first-of-type{font-size:14px}
+}
+@media(min-width:796px) and (max-width:975px){
+ .rail-diagram.fit .rail-chart:has([data-bank-title]){min-width:730px}
+}
+@media(min-width:796px) and (max-height:560px){
+ .signal-room:has([data-bank-title]){grid-template-rows:46px minmax(0,1fr) 25px}
+ .rail-body main:has([data-bank-title]){grid-template-rows:auto minmax(0,1fr) auto 40px}
+ .rail-body main:has([data-bank-title]) .rail-station{display:block;position:relative;padding:7px 11px 4px}
+ .rail-body main:has([data-bank-title]) .rail-view{position:absolute;right:9px;top:6px;padding:3px}
+ .rail-body main:has([data-bank-title]) .rail-view button{font-size:11px;min-height:26px;padding:0 7px}
+ .rail-body main:has([data-bank-title]) .rail-station h2{margin:3px 0 2px;font-size:18px}
+ .rail-body main:has([data-bank-title]) .rail-station small{display:block;font-size:11px;line-height:1.24}
+ .rail-body main:has([data-bank-title]) .rail-caption{min-height:30px;padding-top:2px;padding-bottom:2px}
+ .rail-body main:has([data-bank-title]) .rail-time button,
+ .rail-body main:has([data-bank-title]) .rail-caption button{min-height:27px}
+}
 
 
 

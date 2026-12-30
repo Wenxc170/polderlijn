@@ -1,13 +1,14 @@
 import * as T from 'three'
-import { dist2, elevation, terrain } from '../core/math.ts'
+import { elevation, terrain } from '../core/math.ts'
 import { KM, Rng, clamp, mix, smooth } from '../core/math.ts'
 import { Weather } from '../core/weather.ts'
 import { CameraRig } from '../view/camera.ts'
-import type { Network, Station,Link } from '../core/network.ts'
+import type { Network } from '../core/network.ts'
 import { Geography, mapDepth, mapWidth, mapX, mapZ } from './geography.ts'
-import {benelux} from '../data/region.ts'
+import {benelux,germany} from '../data/region.ts'
 import { daylight, nightLight, snowCover, eerie, shared, DETAIL_LAYER } from './kit.ts'
 import {printedLandscape} from './cartography.ts'
+import {Cutaways} from './cutaways.ts'
 
 const noise=`
 float hashField(vec2 p) {
@@ -27,6 +28,17 @@ const uvMap=`
 uniform sampler2D atlas;
 uniform vec2 sizeNL;
 vec2 coord(vec2 p){return (p-vec2(${mapX}.,${mapZ}.))/sizeNL+.5;}
+`
+const cuts=`
+uniform sampler2D portals;
+uniform vec3 cutArea;
+uniform float distant;
+bool inCut(vec2 p){
+  if(distant>=835.||cutArea.z<=0.)return false;
+  vec2 q=(p-cutArea.xy)*cutArea.z;
+  if(max(abs(q.x),abs(q.y))>=.5)return false;
+  return texture2D(portals,q+.5).r>.49;
+}
 `
 const common=`
 uniform float life,daylight,nightLight,snowCover,overcast,wind,fogginess,scaleMix,evening,bolt,diagram;
@@ -73,47 +85,6 @@ function makePolders(){
   t.anisotropy=4
   return t
 }
-function tunnelMask(st:Station){
-  const mask=document.createElement('canvas')
-  mask.width=mask.height=768
-  const ctx=mask.getContext('2d')!
-  ctx.fillStyle='#000';ctx.fillRect(0,0,768,768)
-  ctx.translate(384,384)
-  ctx.fillStyle='white'
-  for(const e of st.edges){
-    for(let j=0;j<Math.min(345,e.length*(e.a.tunnel&&e.b.tunnel?.51:.811));j++){
-      const p=e.point(st===e.a?j:e.length-j)
-      if(p.y>terrain(p.x,p.z)+.88)break
-      if(e.tunnels.length&&j>90)break
-      ctx.beginPath()
-      ctx.arc(p.x-st.x,p.z-st.z,st.tunnelRadius(j),0,Math.PI*2)
-      ctx.fill()
-    }
-  }
-  const tex=new T.CanvasTexture(mask)
-  tex.flipY=false
-  return tex
-}
-function rampMask(e:Link,edge:number,end:number){
-  const mask=document.createElement('canvas')
-  mask.width=mask.height=768
-  const ctx=mask.getContext('2d')!
-  ctx.fillStyle='#000';ctx.fillRect(0,0,768,768)
-  const a=e.point(edge)
-  ctx.translate(384,384)
-  ctx.strokeStyle='white'
-  ctx.lineWidth=14.67;ctx.lineCap=ctx.lineJoin='round'
-  ctx.beginPath();ctx.moveTo(0,0)
-  for(let i=0;i<=105;i++){
-    const p=e.point(mix(edge,end,i/105))
-    if(p.y>.87)break
-    ctx.lineTo(p.x-a.x,p.z-a.z)
-  }
-  ctx.stroke()
-  const tex=new T.CanvasTexture(mask)
-  tex.flipY=false
-  return {x:a.x,z:a.z,tex}
-}
 export class Landscape {
   uniforms: Record<string,T.IUniform>
   sun=new T.DirectionalLight()
@@ -133,16 +104,7 @@ export class Landscape {
   refl=new T.WebGLRenderTarget(560,340,{depthBuffer:true})
   mirror=new T.PerspectiveCamera()
   reflectionOn=false
-  terraceCenter={x:99999,z:99999}
-  cuts:{x:number,z:number,tex:T.Texture}[]=[]
-  placeMasks(p:{x:number,z:number}){
-    this.cuts.sort((a,b)=>dist2(a,p)-dist2(b,p))
-    for(let i=0;i<3;i++){
-      const {x,z,tex}=this.cuts[i]
-      this.uniforms['portal'+i].value=tex
-      this.uniforms['cut'+i].value.set(x,z)
-    }
-  }
+  private cuts:Cutaways
   constructor(scene:T.Scene,geo:Geography,net:Network){
     scene.fog=this.fog
     const heights=new T.DataTexture(elevation.field,elevation.w,elevation.h,T.RedFormat)
@@ -156,15 +118,9 @@ export class Landscape {
       bolt:{value:0},fogginess:{value:0},density:{value:0},eye:{value:new T.Vector2()},lod:{value:1},
       reflection:{value:this.refl.texture},resolution:{value:new T.Vector2()},reflectPower:{value:0},distant:{value:0}
     }
-    for(const st of net.stations)if(st.tunnel)this.cuts.push({x:st.x,z:st.z,tex:tunnelMask(st)})
-    for(const e of net.links)for(const t of e.tunnels){
-      if(t.a>0)this.cuts.push(rampMask(e,t.a,t.lo))
-      this.cuts.push(rampMask(e,t.b,t.hi))
-    }
-    for(let i=0;i<3;i++){
-      this.uniforms['portal'+i]={value:this.cuts[i].tex}
-      this.uniforms['cut'+i]={value:new T.Vector2(this.cuts[i].x,this.cuts[i].z)}
-    }
+    this.cuts=new Cutaways(net,geo)
+    this.uniforms.portals={value:this.cuts.texture}
+    this.uniforms.cutArea={value:this.cuts.frame}
     const skyMat=new T.ShaderMaterial({
       uniforms:this.uniforms,side:T.BackSide,depthWrite:false,
       vertexShader:`varying vec3 V;
@@ -235,15 +191,13 @@ export class Landscape {
         }
         `+shader.vertexShader.replace('#include <begin_vertex>',`
           vec2 v=position.xz;
-          vec2 scaled=v*(min(70000.,lod*2.6)+840.)+v*pow(abs(v),vec2(4.))*76000.;
+          vec2 scaled=v*(min(${germany?128000:70000}.,lod*2.6)+840.)+v*pow(abs(v),vec2(4.))*76000.;
           vec2 ground=scaled+eye;
           vec3 transformed=vec3(ground.x,height(ground),ground.y);
           field=transformed;
         `)
-      shader.fragmentShader=uvMap+common+noise+`uniform sampler2D crop,impression; varying vec3 field;uniform float distant;
-        uniform sampler2D portal0,portal1,portal2;
-        uniform vec2 cut0,cut1,cut2;
-        vec3 greens(vec2 p){
+      shader.fragmentShader=uvMap+common+noise+cuts+`uniform sampler2D crop,impression; varying vec3 field;
+        vec3 greens(vec2 p,float de){
           vec2 block=floor((p+70.*noise(p*.0023))/1230.);
           float angle=floor(hashField(block)*6.)*.235;
           vec2 uv=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*p;
@@ -271,6 +225,27 @@ export class Landscape {
           float strand=1.-smoothstep(215.,390.,distance(p,vec2(-10756.,-4809.)));
           color=mix(color,mix(vec3(.73,.71,.42),vec3(.92,.84,.65),high),strand*.964);
           color=mix(color,texture2D(crop,uv/vec2(4330.,2370.)).rgb,.55*scaleMix);
+          ${germany?`if(de>.0){
+            // Broad strips, irregular headlands and hedges. Crop rows
+            // follow the parcel's long side, not the global compass.
+            vec2 land=mat2(.889,.458,-.458,.889)*p;
+            vec2 warped=land+vec2(31.,46.)*smoothstep(.08,.97,noise(land*.00177));
+            float row=floor(warped.y/119.);
+            float width=174.+102.*hashField(vec2(row,11.));
+            vec2 plot=vec2(warped.x/width+hashField(vec2(row,8.)),warped.y/119.);
+            float seed=hashField(floor(plot));
+            vec2 side=(.5-abs(fract(plot)-.5))*vec2(width,119.);
+            float edge=min(side.x,side.y);
+            float grove=smoothstep(.48,.80,high+.135*smoothstep(2.,28.,field.y));
+            vec3 meadow=mix(vec3(.415,.622,.297),vec3(.678,.782,.389),seed);
+            meadow=mix(meadow,vec3(.843,.705,.407),smoothstep(.73,.87,seed)*.887);
+            meadow=mix(meadow,vec3(.833,.809,.267),step(.944,seed)*.898);
+            float rowShade=cos((land.y+.036*land.x)*2.31)*.023+cos(land.y*.736)*.021;
+            meadow+=rowShade*(1.-smoothstep(112.,431.,distant));
+            meadow=mix(meadow,vec3(.353,.475,.212),.69*(1.-smoothstep(.28,1.927,edge)));
+            meadow=mix(meadow,vec3(.287,.467,.27),grove*.866);
+            color=mix(color,meadow,de);
+          }`:''}
           float grain=noise(p*1.54)*.045+noise(p*.21)*.052+high*.11-.09;
           color+=grain*(1.-.77*scaleMix);
           return mix(color,vec3(.94,.966,.99),snowCover*(.81+grain));
@@ -280,29 +255,38 @@ export class Landscape {
           normal=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
         `).replace('#include <map_fragment>',`
           vec2 p=field.xz;
-          if(distant<910. && (texture2D(portal0,(p-cut0)/768.+.5).r>.49 || texture2D(portal1,(p-cut1)/768.+.5).r>.49 || texture2D(portal2,(p-cut2)/768.+.5).r>.49))discard;
+          if(inCut(p))discard;
           vec2 uvNL=coord(p);
           vec3 mask=texture2D(atlas,uvNL).rgb;
           float coast=mix(mask.r,textureLod(atlas,uvNL,1.).r,scaleMix);
-          if(coast<.46) discard;
-          vec3 grass=greens(p);
+          // A narrow channel may be high in the hills. Require land on
+          // both sides before drawing elevated water. The relief grid
+          // itself is rectangular and extends beyond the exhibition edge.
+          bool inland=field.y>.1&&scaleMix<.99&&diagram<.5&&textureLod(atlas,uvNL,3.21).r>.57;
+          if(coast<.46&&!inland)discard;
+          float de=smoothstep(.88,.967,mask.g/max(.3,mask.r));
+          vec3 grass=greens(p,de);
           float bank=textureLod(atlas,uvNL,1.8+scaleMix*.65).r;
           grass=mix(grass,vec3(.91,.838,.644),.66*(1.-smoothstep(.53,.83,bank))*(1.-snowCover));
           grass=mix(grass,vec3(.70,.758,.589),.26*(1.-smoothstep(.31,.49,mask.g)));
-          grass=mix(grass,vec3(.845,.8,.64),smoothstep(.6,.81,mask.g));
+          grass=mix(grass,vec3(.845,.8,.64),smoothstep(.6,.81,mask.g)*(1.-de));
           if(mask.b>.02&&distant<8200.){
             // Coarser density keeps isolated rural halts in fields. Stone,
             // planted courtyards and narrow lanes fill spaces in larger towns.
             float wide=textureLod(atlas,uvNL,4.72).b;
             float centre=smoothstep(.417,.829,wide)*smoothstep(.142,.777,mask.b);
+            // Actual streets and courtyards replace the stylised city
+            // hatching near the camera. Keep its blocks on the parcel grid.
             vec2 lot=p/56.;
             vec2 edge=abs(fract(lot)-.5)*56.;
             float street=1.-smoothstep(1.1,2.8,28.-max(edge.x,edge.y));
             float park=smoothstep(.74,.89,hashField(floor(lot)));
             vec3 paving=mix(vec3(.623,.58,.515),vec3(.76,.71,.617),noise(p*.07));
-            paving=mix(paving,vec3(.383,.425,.424),street*.79);
+            paving=mix(paving,vec3(.69,.682,.617),de*.66);
+            float built=smoothstep(540.,1330.,distant);
+            paving=mix(paving,vec3(.383,.425,.424),street*mix(.79,.36*built,de));
             float fade=1.-smoothstep(1680.,8030.,distant);
-            grass=mix(grass,mix(paving,vec3(.91,.945,.916),snowCover*.879),centre*(.905-.58*park)*fade);
+            grass=mix(grass,mix(paving,vec3(.91,.945,.916),snowCover*.879),centre*(.905-.58*park)*fade*(1.-de*.48*(1.-built)));
           }
           if(mask.b>.01&&distant>720.){
             float district=smoothstep(972.,1930.,distant)*(1.-smoothstep(9000.,21200.,distant));
@@ -326,6 +310,12 @@ export class Landscape {
             ink=mix(ink,vec3(.99,.878,.61),rim*.83);
             grass=mix(grass,ink,scaleMix*.96);
           }
+          if(inland&&coast<.485){
+            float wave=noise(vec2(field.x*.057+life*.27,field.z*.425+life*.43));
+            vec3 stream=mix(vec3(.159,.369,.40),vec3(.319,.626,.655),.32*wave+bank*.56);
+            stream+=vec3(.3,.37,.4)*smoothstep(.75,.938,wave);
+            grass=mix(grass,stream,1.-smoothstep(.439,.485,coast));
+          }
           diffuseColor.rgb=pow(max(grass,vec3(.001)),vec3(2.13));
         `).replace('#include <opaque_fragment>',`
           if(diagram>.001){
@@ -348,7 +338,7 @@ export class Landscape {
         vec4 wp=modelMatrix*vec4(position,1.);W=wp.xyz;
         gl_Position=projectionMatrix*viewMatrix*wp;
       }`,
-      fragmentShader:uvMap+common+noise+`
+      fragmentShader:uvMap+common+noise+cuts+`
         uniform sampler2D reflection;
         uniform vec2 resolution;
         uniform float reflectPower,density;
@@ -373,7 +363,7 @@ export class Landscape {
             vec3 col=mix(vec3(.032,.229,.238),vec3(.135,.471,.435),sw*.68+n*.18);
           #else
             vec2 st=coord(world);
-            if(scaleMix<.01&&textureLod(atlas,st,1.).r>.955)discard;
+            if(scaleMix<.01&&(textureLod(atlas,st,1.).r>.955||inCut(world)))discard;
             float shoal=textureLod(atlas,st,mix(1.8,4.5,scaleMix)).r;
             float shore=textureLod(atlas,st,mix(.8,3.,scaleMix)).r;
             float f=clamp(1.85*shoal+sw*.24,0.,1.);
@@ -447,10 +437,7 @@ export class Landscape {
     this.sea.position.set(center.x,-.41-m*Math.min(1071,d*.0112),center.z)
     this.sea.scale.setScalar(Math.max(.015,d*.000012))
     const u=this.uniforms
-    if(dist2(this.terraceCenter,center)>120*120){
-      this.terraceCenter={x:center.x,z:center.z}
-      this.placeMasks(center)
-    }
+    if(d<835)this.cuts.update(center)
     u.sunDir.value=sunDir
     this.life+=dt
     u.life.value=this.life;u.wind.value=w.wind;u.overcast.value=w.cloud
@@ -462,7 +449,7 @@ export class Landscape {
     snowCover.value=w.snow
     u.eye.value.set(Math.round(center.x/20)*20,Math.round(center.z/20)*20)
     u.lod.value=d
-    this.land.geometry=d<2100&&(benelux&&center.z>20200||center.x>1020&&center.z>18600||center.x> -510&&center.x<13900&&Math.abs(center.z)<7412)?this.relief:this.plain
+    this.land.geometry=d<2100&&(germany&&center.x>0||benelux&&center.z>20200||center.x>1020&&center.z>18600||center.x> -510&&center.x<13900&&Math.abs(center.z)<7412)?this.relief:this.plain
     this.ambient.color.setHex(0xdcefff).lerp(new T.Color(0x738ccf),night)
     this.ambient.groundColor.setHex(0xffdbb0).lerp(new T.Color(0x71588c),night)
     this.ambient.intensity=mix(.46,1.29+w.cloud*.6+m*.16,day)+w.flash*2.2

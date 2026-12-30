@@ -1,4 +1,5 @@
-import { almanac, brand, destination, origin, type Entry, type External } from '../core/almanac.ts'
+import { almanac, brand, destination, origin, publicNumber, type Entry, type External } from '../core/almanac.ts'
+import { badge } from '../core/identity.ts'
 import { clock } from '../core/math.ts'
 import { fixedRoad } from '../core/platforms.ts'
 import type { Train } from '../core/sim.ts'
@@ -88,7 +89,7 @@ export class Timetable {
         const e=this.book.entries[+id],q=sim.running.find(t=>t.duties.includes(e))
         if(!q){this.p.refresh();break}
         this.p.ride(q,true)
-        if(this.book.match(q)!==e)this.p.hud.notice(q.number+' 抵达 '+q.to.name+' 后担当 '+e.kind+' '+e.number)
+        if(this.book.match(q)!==e)this.p.hud.notice(q.number+' 抵达 '+q.to.name+' 后担当 '+publicNumber(e))
         break
       }
       case 'callrun':
@@ -133,8 +134,8 @@ export class Timetable {
     const st=this.st!
     const list=this.listings(),n=list.length,i=this.page
     const day=this.book.at(st).some(r=>r.entry.weekend!==this.weekend)
-    const choose=day?btn('sheet-week',(this.weekend?'工作日':'海滨周六')+icon('flip',13)):''
-    const caption=this.weekend?'仅列泽布吕赫海滩线周六班次':'工作日 · 仅列本路网内有车号的客运区段'
+    const choose=day?btn('sheet-week',(this.weekend?'工作日':'其他运行日')+icon('flip',13)):''
+    const caption=this.weekend?'补充班次 · 点击车次查看运行日':'工作日 · 无公开车号时显示线路与发车时间'
     const hours=Array.from({length:Math.floor(Math.max(1380,list.at(-1)?.time||0)/60)+1},(_,h)=>
       '<option value="'+h+'" '+(h===Math.floor((list[i]?.time||0)/60)?'selected':'')+'>'+clock(h*3600)+(h>=24?' +1':'')+'</option>').join('')
     const previous=btn('leaf-'+Math.max(0,i-size),'上一页','mini',!i?'disabled':'')
@@ -143,15 +144,15 @@ export class Timetable {
       const to=this.arrival?origin(e):destination(e)
       const via=e.calls[at+(this.arrival?-1:1)]?.st
       return btn('print-'+e.id,'<time>'+minute(time)+'</time><span class="subtext"><b>'+to+'</b><small>'+
-        e.kind+' '+e.number+'　'+(!via||via.name===to?e.op:'经 '+via.name)+'</small></span><strong class="bay">'+(e.tracks[at]||(fixedRoad(st,e.number)?fixedRoad(st,e.number)+'*':'—'))+'</strong>'+icon('next',15),'row')
+        badge(e)+' '+(!via||via.name===to?e.op:'经 '+via.name)+'</small></span><strong class="bay">'+(e.tracks[at]||(fixedRoad(st,e.number)?fixedRoad(st,e.number)+'*':'—'))+'</strong>'+icon('next',15),'row')
     }).join('')
-    return '<div class="paper"><div><b>'+stamp(this.weekend)+'</b>'+choose+'</div><h3>'+st.name+'</h3><div>'+caption+'</div></div>'+
+    return '<div class="paper"><div><b>'+(this.weekend?'其他运行日':stamp(false))+'</b>'+choose+'</div><h3>'+st.name+'</h3><div>'+caption+'</div></div>'+
       btn('control-'+st.code,icon('dispatch',18)+' 车站调度台<span>查看股道使用</span>'+icon('next',15),'signal-link')+
       '<div class="tabs">'+btn('sheet-out','出发',this.arrival?'':'checked')+btn('sheet-in','到达',this.arrival?'checked':'')+btn('board-'+st.code,'沙盘实况'+icon('next',13))+'</div>'+
       (n?'<div class="pager">'+previous+'<select aria-label="起始小时" id="paperhour">'+hours+'</select>'+next+'</div>'+
         '<div class="section"><h4>'+(this.arrival?'始发站':'终到站')+' · 图定股道</h4><small>'+(i+1)+'–'+Math.min(i+size,n)+' / '+n+' 班</small></div>'+
         '<div class="board">'+rows+'</div>':'<p class="empty">这一天没有符合条件的班次。</p>')+
-      '<p class="subnote">点车次查沿途时刻。+1 表示次日。'+(['ES','ESE','GBR'].includes(st.code)?'* 股道依据站图标注。':'沙盘采用独立的发车节奏和调度。')+'</p>'
+      '<p class="subnote">点车次查沿途时刻。+1 表示次日。'+(['ES','ESE','GBR'].includes(st.code)?'* 股道依据站图标注。':'时刻为图定时间，实际到发请看沙盘实况。')+'</p>'
   }
   detail(e:Entry){
     const {sim}=this.p.world
@@ -180,9 +181,11 @@ export class Timetable {
     const play=summon?mini((night?'overnight-':'callrun-')+e.id,icon('clock',15)+' 调时试乘 '+minute(e.reference[1]),'on'):
       online?mini('look-'+online.id,icon('follow',15)+' 跟随列车','on'):
       turn?mini('turnstock-'+e.id,icon('follow',15)+' 跟随待折返车','on'):mini('visit-'+a.st.code,icon('focus',15)+' 前往首站')
-    const aka=e.alias?'　'+(e.kind==='TER'?'SNCF ':'CFL ')+e.alias:''
-    const title=brand(e)!==e.kind&&brand(e)!==e.op?brand(e):e.kind
-    return '<div class="paper"><div><b>'+stamp(e.weekend)+'</b>'+back+'</div><h3>'+title+' '+e.number+'</h3><div><span>'+e.op+aka+'</span><b>'+(all.length+extra)+' 站</b></div>'+
+    const other=e.listedAs?' · '+publicNumber(e.listedAs):''
+    const aka=e.alias?'　'+(e.alignment?'DB ':e.kind==='TER'?'SNCF ':'CFL ')+e.alias:''
+    const title=brand(e)!==e.kind&&brand(e)!==e.op&&e.number>0?brand(e)+' '+e.number:publicNumber(e)
+    const date=e.date?e.date.slice(0,4)+'.'+e.date.slice(4,6)+'.'+e.date.slice(6):stamp(e.weekend)
+    return '<div class="paper"><div><b>'+date+'</b>'+back+'</div><h3>'+badge(e,title)+'</h3><div><span>'+e.op+aka+other+'</span><b>'+(all.length+extra)+' 站</b></div>'+
       (extra?'<div class="through-dest">'+origin(e)+' → '+destination(e)+'</div>':'')+'</div>'+
       '<div class="equal paper-tools">'+play+chart+transfer+'</div><div class="paper-line"><b>'+(extra?'全程 · 各站当地时间':'图内停站')+'</b><time>到达</time><time>出发</time></div>'+
       '<div class="paper-stops">'+(e.before.length?border+foreign(e.before,true):'')+row+(e.after.length?border+foreign(e.after,false):'')+'</div>'+

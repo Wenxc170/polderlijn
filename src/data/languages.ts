@@ -15,7 +15,7 @@ BFGE BFGED BHIL BFHZ BMTH BFRU BBAM BFRPM BFVH BFGRA BFRD BFKV BFGM BLOK BFRE BF
 BLKD BGIR BLWE BFHA BMEE BLK BFHL BFVG BFVE BFME BFWM BMIM BLWK BFI BFPP BFRL BLZG BFNM`.split(/\s+/))
 
 export function stationLanguage(code:string,country:string,name:string) {
-  if(country==='DE'||code==='BREP'||code==='BREG')return 'de'
+  if(country==='DE'||country==='AT'||country==='CH'||code==='BREP'||code==='BREG')return 'de'
   if(country==='NL'||flanders.has(code))return 'nl'
   if(brussels.has(code)&&!name.startsWith('Bruxelles'))return 'nl'
   return 'fr'

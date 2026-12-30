@@ -3,6 +3,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
+import {encode,decode} from './payload.mjs'
+import {packVoices} from './voices-pack.mjs'
+import {packed} from './repack-data.mjs'
 
 const file='dist/index.html'
 const root=path.resolve('dist')
@@ -11,8 +14,10 @@ function load(href){
   if(!resolved.startsWith(root+path.sep)) throw new Error('Invalid asset')
   return fs.readFileSync(resolved,'utf8')
 }
-function deflateB64(text){
-  return zlib.deflateRawSync(Buffer.from(text,'utf8'),{level:9}).toString('base64')
+function payload(attr,text){
+  const raw=zlib.deflateRawSync(text,{level:9}),encoded=encode(raw)
+  if(!raw.equals(decode(encoded,raw.length)))throw Error('Pack error '+attr)
+  return '<script type="text/plain" '+attr+' data-size="'+raw.length+'">'+encoded+'</script>'
 }
 
 const REGION_PACKS=[
@@ -37,33 +42,40 @@ html=html.replace(script[0],'').replace(/<link rel="stylesheet"[^>]*href="([^"]+
 })
 
 const payloads=[
-  `<script type="text/plain" id="p-css">${deflateB64(css)}</script>`,
-  `<script type="text/plain" id="p-js">${deflateB64(js)}</script>`,
-  ...['nl','vl','fr','de'].map(v=>`<script type="text/plain" data-pack="pa-${v}">${deflateB64(fs.readFileSync('src/data/voices-'+v+'.json','utf8'))}</script>`),
-  ...REGION_PACKS.map(p=>`<script type="text/plain" data-pack="${p.id}">${deflateB64(p.build())}</script>`)
+  payload('id="p-css"',css),
+  payload('id="p-js"',js),
+  ...['nl','vl','fr','de','du','fx',...[...'0123456789abcdefp'].map(v=>'g'+v),...(process.env.POLDER_NO_NC==='1'?[]:['nc'])].map(v=>
+    payload('data-pack="pa-'+v+'"',packVoices(JSON.parse(fs.readFileSync('src/data/voices-'+v+'.json','utf8'))))),
+  ...REGION_PACKS.map(p=>payload('data-pack="'+p.id+'"',p.build())),
+  ...['de-network','de-times','de-alignments','de-land'].map(k=>payload('data-pack="'+k+'"',packed(k)))
 ].join('\n')
 
 const boot=`<script type="module">
 const cache=new Map()
-const unpack=(sel,json)=>{
+${decode.toString()}
+const unpack=(sel,mode)=>{
   let hit=cache.get(sel)
   if(!hit){
     hit=(async()=>{
       const el=document.querySelector(sel)
       if(!el)throw Error('Missing payload '+sel)
-      const b64=el.textContent.trim()
-      const bin=Uint8Array.fromBase64?Uint8Array.fromBase64(b64):Uint8Array.from(atob(b64),c=>c.charCodeAt(0))
+      const bin=decode(el.textContent,+el.dataset.size)
+      // Drop the original UTF-16 copy of a loaded pack. Audio banks keep
+      // their compressed bytes in the cache for instant replay.
+      el.textContent=''
       const res=new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw')))
-      return json?res.json():res.text()
+      return mode===2?new Uint8Array(await res.arrayBuffer()):mode?res.json():res.text()
     })()
     cache.set(sel,hit)
   }
   return hit
 }
 globalThis.__polderPack=id=>unpack('[data-pack="'+id+'"]',true)
-globalThis.__polderPack('benelux')
+globalThis.__polderBytes=id=>unpack('[data-pack="'+id+'"]',2)
+if(new URLSearchParams(location.search).get('region')!=='nl')globalThis.__polderPack('benelux')
 try{
   const [css,js]=await Promise.all([unpack('#p-css',false),unpack('#p-js',false)])
+  cache.delete('#p-css');cache.delete('#p-js')
   const st=document.createElement('style');st.textContent=css;document.head.appendChild(st)
   const sc=document.createElement('script');sc.type='module';sc.textContent=js;document.body.appendChild(sc)
 }catch(e){

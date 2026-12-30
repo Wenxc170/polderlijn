@@ -1,10 +1,13 @@
 import * as T from 'three'
-import { Grid, Rng, TAU, clamp, dist2, terrain, smooth, type XZ } from '../core/math.ts'
+import {germanTown} from './germanDistricts.ts'
+import { Rng, TAU, clamp, dist2, terrain, smooth } from '../core/math.ts'
 import { Network, Station } from '../core/network.ts'
 import { CameraRig } from '../view/camera.ts'
 import type { Simulation } from '../core/sim.ts'
 import { Batch, glassMat, release, zone, deck, canStreamBuild, recordStreamBuild } from './kit.ts'
 import { Props } from './props.ts'
+import {stadsbalkon} from './studentCities.ts'
+import {oudeStation} from './delft.ts'
 import { church, cityRow, house } from './architecture.ts'
 import { buildStation } from './station.ts'
 import {busplein,castalia,cubes,deValk,domplein,koppelpoort,lichttoren} from './centres.ts'
@@ -18,10 +21,13 @@ import { coast } from './coastal.ts'
 import { bulbCountry } from './polder.ts'
 import { Landscape } from './landscape.ts'
 
-import {street, water, archBridge} from './streets.ts'
+import {street, water, archBridge, quayWalk} from './streets.ts'
 import {southernTown} from './southTowns.ts'
-import {customYard,frontage,quayEnd,streetExtent} from './streetPlan.ts'
-import {streetsAt} from './roadPlan.ts'
+import {customYard,frontage,quayEnd} from './streetPlan.ts'
+import {districtStreets} from './districtStreets.ts'
+import {stationAccess} from './neighbourhood.ts'
+import {crosses} from './roadSpace.ts'
+import {adjacentStreets} from './districtLinks.ts'
 import {approachTown} from './approach.ts'
 
 function tulips(b:Batch,p:Props,x:number,y:number,z:number,length:number,width:number,angle:number){
@@ -48,21 +54,26 @@ function tulips(b:Batch,p:Props,x:number,y:number,z:number,length:number,width:n
 function city(st:Station,b:Batch,w:Batch,p:Props){
   const y=st.ground,metro=st.code==='ASD',r=p.rng
   const big=st.lanes.length===4
-  const modern=['RTD','GVC','UT','EHV','ASDZ','ALM','SHL'].includes(st.code)
+  const modern=['RTD','GVC','UT','EHV','ASDZ','ASS','ASDM','ALM','SHL'].includes(st.code)
   const harbour=st.code==='RTD'||st.code==='SDM'
   const buses=st.code==='AH'||st.code==='EHV'
   const green=st.code==='HLM'||st.code==='ZD'||st.code==='AMR'||st.code==='HN'
   const ground=0xbdb6a0
-  if(!st.tunnel)b.box(0,y-.076,0,big?132:104,.362,big?46:28,ground)
+  const left=st.rearAnnex,right=st.forecourt
+  const transfer=st.code==='UT'||st.code==='RTD'
+  const raised=(st.code==='ASS'||st.code==='ASDM')&&!!st.wing
+  if(!st.tunnel&&!metro)b.box(0,y-.076,(left+right)/2,big?132:104,.362,(big?46:28)+right-left,ground)
   for(const side of [-1,1]){
-    if(st.canal){
+    if(st.canal&&!metro){
       const height=st.y-y-.85
-      b.box(-3,y+height*.499,side*18.426,108,height,.371,0x965d3c)
-      b.box(-3,y+height,side*18.426,108,.24,.63,0xd8cfbb)
+      const shift=side<0?left:right
+      b.box(-3,y+height*.499,shift+side*18.426,108,height,.371,0x965d3c)
+      b.box(-3,y+height,shift+side*18.426,108,.24,.63,0xd8cfbb)
       for(let i=-9;i<=7;i++){
         const x=i*6.24
-        b.box(x,y+height*.51,side*18.571,.47,height*1.12,.521,0xa97452)
-        b.box(x,y+height+.099,side*18.57,.774,.281,.752,0xe6d6b8)
+        if(transfer&&side===1&&Math.abs(x)<31.5)continue
+        b.box(x,y+height*.51,shift+side*18.571,.47,height*1.12,.521,0xa97452)
+        b.box(x,y+height+.099,shift+side*18.57,.774,.281,.752,0xe6d6b8)
       }
     }
   }
@@ -70,34 +81,33 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
   street(b,p,lo,hi,road,y)
   street(b,p,lo,hi,north,y,0,true,metro)
   if(big){
-    b.slab(-8,y+.12,-37.4,129,7.7,0xc1bba8)
-    if(metro)b.slab(-6,y+.119,-23,128,4.32,0xaea994)
+    b.slab(-8,y+.12,left-37.4,129,7.7,0xc1bba8)
+    if(metro)b.slab(-6,y+.119,left-23,128,4.32,0xaea994)
   }
   if(st.canal){
     const end=quayEnd(st)
     const [s1,e1]=p.bank!(-197,st.code==='GVC'?end:211,-87,Math.PI/2,24)
     const [s2,e2]=p.bank!(lo,75,road+18.6,0,21)
     const limit=harbour?-83:s1
-    water(b,w,limit,e1,-87,24,y,Math.PI/2)
+    water(b,w,limit,e1,-87,24,y,Math.PI/2,true)
     p.boat(limit,e1,-87,y+.135,Math.PI/2,false,6)
     if(!buses){
-      water(b,w,s2,e2,road+18.602,21,y)
+      water(b,w,s2,e2,road+18.602,21,y,0,true)
       p.boat(s2,e2,road+18.6,y+.135,0,false,4)
       if(st.code==='AMF')koppelpoort(b,p,-53,y,road+18.6)
-      else archBridge(b,-53,y,road+18.6,4.5,25.061,Math.PI/2)
-      archBridge(b,43,y,road+18.6,5.33,25.061,Math.PI/2)
+      else if(s2<-56)archBridge(b,-53,y,road+20.15,4.5,19.389,Math.PI/2,4.431)
+      if(e2>46)archBridge(b,43,y,road+20.15,5.33,19.389,Math.PI/2,4.431)
     }
-    archBridge(b,87,y,-57,5.45,27.997)
-    archBridge(b,87,y,road,5.284,27.99)
-    b.slab(65,y+.034,1,18,131,0xbdb3a2)
-    b.slab(103,y+.022,0,6,166,0xa59e7e)
+    quayWalk(b,y,road,north)
+    b.slab(65,y+.034,1+(left+right)/2,18,131+right-left,0xbdb3a2)
+    b.slab(103,y+.022,(left+right)/2,6,166+right-left,0xa59e7e)
     street(b,p,-147,end,-106,y,Math.PI/2,true)
     p.cycle(-154,Math.min(103,end),-71,y+.17,Math.PI/2,5)
     for(let j=-6;j<8;j++){
       if(j===0||j===-3||j===3)continue
       for(const x of [70.65,101.19]){
         const z=j*11.81
-        if(Math.abs(z)<13||z>32&&z<58||z>end)continue
+        if(z>left-14&&z<right+18||z>road+4&&z<road+30||z>end||Math.abs(z-road)<5||Math.abs(z-north)<5)continue
         p.lamp(x,y+.086,z-.957)
         if(j%2===0)p.tree(x,y+.085,z+2.97,r.range(5.7,9.6))
       }
@@ -113,8 +123,9 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
       p.tree(i,y+.16,road+6.41,h,i%13>10?'pink':'park')
       p.lamp(i+2.8,y+.24,road+5.788)
     }
-    if(i<-60||i>44) p.tree(i,y+.15,road-5.765,r.range(4.3,7.734))
-    if(!st.tunnel&&Math.abs(i)>20||Math.abs(i)>47)p.tree(i,y+.16,north+5.878,r.range(5.57,9.49))
+    if(!raised&&(metro?i<-76:i<-60||i>44))p.tree(i,y+.15,road-5.765,r.range(4.3,7.734))
+    const gate=st.code==='UT'?i>=-68&&i<=35:st.code==='RTD'?Math.abs(i)<41:metro?Math.abs(i+8)<58:false
+    if(!gate&&(!st.tunnel&&Math.abs(i)>20||Math.abs(i)>47))p.tree(i,y+.16,north+5.878,r.range(5.57,9.49))
     if(Math.floor(i)%3===0)p.lamp(i,y+.16,north-5.559)
     if(i>-119){
       p.person(i+1.743,y+.18,road+5.622,r.next()*TAU)
@@ -123,7 +134,7 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
   }
   if(buses)busplein(b,p,y,st.code==='AH')
   else if(st.code==='RTD'){
-    cubes(b,p,y)
+    cubes(b,p,y,right)
     cityRow(p,-81,frontZ,y,7,Math.PI,7.33)
     cityRow(p,68.77,frontZ,y,5,Math.PI,7.28)
   }else{
@@ -144,10 +155,31 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     else if(st.code==='GVC')castalia(b,p,y)
     else if(st.code==='EHV')lichttoren(b,p,y)
     else if(st.code==='LEDN')deValk(b,p,y)
+    else if(st.code==='DT'){
+      oudeStation(b,p)
+      cityRow(p,-137,z,y,12,0,7.358)
+      cityRow(p,52,z,y,8,0,7.35)
+      cityRow(p,-119,z-20.78,y,28,0,7.44,true)
+      if(p.plot!(-41,z-19,12))church(b,-41,y,z-31,0)
+    }else if(st.code==='GN'){
+      stadsbalkon(b,p,y)
+      northTower(st,b,p,-60.26,y,z-.523)
+      cityRow(p,-151,z,y,11,0,7.38)
+      cityRow(p,-142,z-29,y,17,0,7.46,true)
+      cityRow(p,23,z-29,y,6,0,7.46,true)
+      b.box(0,y-.074,z-29,39.87,.423,18.332,0xb6ac92)
+      for(const side of [-1,1]){
+        b.box(13.39*side,y+.173,z-29,8.693,.114,13.169,0x82934f)
+        for(let i=-1;i<=1;i++)p.tree(13.39*side,y+.215,z-29+i*4.317,4.41+Math.cos(i),i?'park':'pink')
+        p.lamp(7.17*side,y+.16,z-25)
+        p.person(3.9*side,y+.152,z-27+side*4.171,side*1.47)
+      }
+      cityRow(p,50.94,z,y,3,0,7.45)
+    }
     else if(!modern){
       cityRow(p,-156,z,y,12,0,7.42)
       if(st.code!=='RTB')cityRow(p,-49.761,z,y,16,0,7.43)
-      if(st.code==='LW'||st.code==='GN')northTower(st,b,p,-60.26,y,z-.523)
+      if(st.code==='LW')northTower(st,b,p,-60.26,y,z-.523)
       else if(p.plot!(-60.26,z-.523,13))church(b,-60.26,y,z-.523,.01)
       cityRow(p,-146,z-27,y,12,0,7.546,true)
       cityRow(p,-42,z-(st.code==='RTB'?39:27),y,15,0,7.41,true)
@@ -162,20 +194,25 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     cityRow(p,-119,-166,y,15,0,15.073,true,true)
   }
   if(green||metro){
-    p.windmill(-95,y,-32,.03,1.17)
-    tulips(b,p,-119,y,-29,25,15,-.052)
+    p.windmill(-95,y,left-32,.03,1.17)
+    tulips(b,p,-119,y,left-29,25,15,-.052)
   }
-  if(!modern&&!st.tunnel)for(let j=0;j<4;j++)p.tree(-72+j*4.2,y,-26.214,r.range(5.968,9.82),'poplar')
+  if(raised)return
+  if(!modern&&!st.tunnel)for(let j=0;j<4;j++)p.tree(-72+j*4.2,y,left-26.214,r.range(5.968,9.82),'poplar')
   for(const k of [-1,1]){
     const x=k*35.074
-    b.box(x,y+.292,20.955,11.119,.464,1.79,0x84786a)
+    const dz=right
+    b.box(x,y+.292,20.955+dz,11.119,.464,1.79,0x84786a)
     for(let n=0;n<11;n++){
-      p.shrub(x-5.041+n,y+.39,20.923,r.range(.719,1.11))
-      b.box(x-5.09+n,y+1.041,21.312,.919,.39,.51,k===1?0xd3453b:0xeeb137)
+      p.shrub(x-5.041+n,y+.39,20.923+dz,r.range(.719,1.11))
+      b.box(x-5.09+n,y+1.041,21.312+dz,.919,.39,.51,k===1?0xd3453b:0xeeb137)
     }
-    if(big){
-      p.tree(k*20.003,y+.11,20.34,5.92)
-      p.lamp(k*27.475,y+.12,20.649)
+    if(big&&!metro&&!transfer){
+      // Keep the transfer entrance and the glass wall clear. Den Haag's
+      // west pier is at -43, immediately beyond the flower bed.
+      const entry=st.code==='GVC'||st.code==='EHV'&&k>0
+      p.tree(entry?(k>0?43.818:-50.174):k*20.003,y+.11,20.34+dz,5.92)
+      p.lamp(entry?(k>0?46.93:-53.117):k*27.475,y+.12,20.649+dz)
     }
   }
 }
@@ -204,8 +241,10 @@ function village(st:Station,b:Batch,w:Batch,p:Props,net:Network,geo:Geography){
   }
   if(!south&&p.plot!(-29.733,BigSide(big)-6.33,13))church(b,-29.733,y,BigSide(big)-6.33,-.12)
   if(!woods&&!south){
-    water(b,w,-102,106,z+11.249,7.933,y)
-    archBridge(b,-29,y,z+11.249,3.081,10.594,Math.PI/2)
+    const canal=z+11.249
+    const [a,d]=p.bank!(-102,106,canal,0,7.933)
+    if(d-a>18)water(b,w,a,d,canal,7.933,y,0,true)
+    if(a<-32&&d>-26)archBridge(b,-29,y,canal+1.113,3.081,7.681,Math.PI/2,2.665)
     if(bulb)tulips(b,p,9,y,z+33.509,138,34,0)
     else for(let j=0;j<4;j++)house(p,r.int(0,15),-55+18*j,y,z+27.73,Math.PI,1.173,true)
     const tilt=r.range(-.32,.45)
@@ -233,7 +272,7 @@ function village(st:Station,b:Batch,w:Batch,p:Props,net:Network,geo:Geography){
   }
 }
 const BigSide=(large:boolean)=>large?-54.6:-40.77
-interface District{root:T.Group,props:Props,tick:number}
+interface District{root:T.Group,props:Props,tick:number,lower?:Props,wing?:Props,outer?:Props}
 export class StationDistricts {
   net:Network
   scene:T.Scene
@@ -246,6 +285,22 @@ export class StationDistricts {
   constructor(net:Network,scene:T.Scene,landscape:Landscape,geo:Geography){
     this.net=net;this.scene=scene;this.landscape=landscape;this.geo=geo
   }
+  private lower(tile:District,st:Station){
+    const root=new T.Group()
+    root.rotation.y=-Math.atan2(st.axis.z,st.axis.x)-tile.root.rotation.y
+    const pos=st.main.coords(st.x,st.z)
+    root.position.set(pos.u,0,pos.v)
+    tile.root.add(root)
+    const b=new Batch(),glass=new Batch(),props=new Props(root,st.code+':lower')
+    buildStation(st,b,glass,props,this.net)
+    b.add(root)
+    glass.add(root,glassMat,false)
+    props.complete()
+    if(st.main.outer===st)tile.outer=props
+    else if(st.main.wing===st)tile.wing=props
+    else tile.lower=props
+    return props
+  }
   build(st:Station,light=false){
     const root=new T.Group()
     root.position.set(st.x,0,st.z)
@@ -255,6 +310,10 @@ export class StationDistricts {
       const c=Math.cos(angle),s=Math.sin(angle)
       const last=(dir:number,stop:number)=>{
         for(let d=0;d<stop*dir;d+=1.8){
+          // Stop a decorative canal before a bending exit, neighbouring
+          // street or another railway. The perpendicular quay still runs
+          // below the railway's dedicated girder.
+          if(!angle&&!p.plot!(d*dir,z,w*.5+.273))return Math.max(0,d-1.5)*dir
           for(const side of [z-w*.5,z,z+w*.5]){
             const pt=st.local(d*dir*c-side*s,d*dir*s+side*c)
             if(!this.geo.dry(pt.x,pt.z))return (d+.4)*dir
@@ -264,69 +323,27 @@ export class StationDistricts {
       }
       return [last(-1,start),last(1,end)]
     }
-    const exits:{u:number,z:number}[]=[],paving=new Grid<XZ>(24),curbs:XZ[]=[]
-    // The line alongside a village can be a through line with no stop.
-    // Query the existing track index too, not just this station's edges.
-    const nearby=new Set(st.edges)
-    this.net.proximity.visit(st.x,st.z,282,q=>{if(dist2(q,st)<282**2)nearby.add(q.link)})
-    for(const link of nearby)for(const road of streetsAt(this.net,this.geo,link)){
-      const gate=link.a===st?road.a:link.b===st?road.b:undefined
-      if(gate)exits.push({u:gate.port*gate.u,z:gate.z})
-      for(const {nodes,first,last} of road.runs){
-        for(let i=first;i<=last;i++)if(dist2(st,nodes[i])<254**2){
-          const q=nodes[i],{u,v}=st.coords(q.x,q.z)
-          paving.insert(u,v,{x:u,z:v})
-          if(Math.abs(v)<104&&Math.abs(u)<189&&q.y-st.ground<4.25)curbs.push({x:u,z:v})
-        }
+    const {plot,roadRange,connects,freePlot,exits}=districtStreets(this.net,this.geo,st)
+    p.plot=plot;p.roadRange=roadRange;p.connects=connects
+    // Break the kerb at a quay junction. Continue the red cycle path
+    // between the two dashed borders and mark priority for through traffic.
+    if(st.canal)for(const {u,z} of exits)if(u>0){
+      const y=st.ground
+      b.slab(u+4.631,y+.262,z,5.351,7.116,0x545b5c)
+      b.slab(u+4.291,y+.273,z,1.944,7.084,0xad5946)
+      for(let i=-3;i<=3;i++)for(const j of [3.25,5.33])
+        b.slab(u+j,y+.284,z+i,.165,.541,0xfff6db)
+      for(let i=0;i<4;i++){
+        const v=z-.493-i*.725
+        b.face([u+6.41,y+.28,v-.25],[u+6.41,y+.28,v+.25],[u+6.98,y+.28,v],null,0xf4ebd8)
       }
     }
-    const freePlot=(x:number,z:number,r:number)=>{
-      let clear=true
-      paving.visit(x,z,r+9,q=>{if((q.x-x)**2+(q.z-z)**2<(r+5.42)**2+10)clear=false})
-      return clear
-    }
-    p.plot=(x,z,r)=>{
-      const w=st.local(x,z)
-      return freePlot(x,z,r)&&this.net.clear(w.x,w.z,r+4.7)&&this.geo.dry(w.x,w.z)
-    }
-    const neighbours:XZ[]=[]
-    this.net.stationGrid.visit(st.x,st.z,375,q=>{
-      if(st===q||dist2(st,q)>375**2)return
-      const {u,v}=st.coords(q.x,q.z)
-      neighbours.push({x:u,z:v})
-    })
-    p.roadRange=(start,end,z,angle,r)=>{
-      let [lo,hi]=streetExtent(this.net,this.geo,st,start,end,z,angle,r)
-      if(!angle){
-        let left=false,right=st.canal
-        for(const gate of exits){
-          if(st.canal&&gate.u>0||gate.z!==z)continue
-          if(gate.u<0){lo=Math.max(lo,gate.u);left=true}
-          else{hi=Math.min(hi,gate.u);right=true}
-        }
-        if(r>5&&(!left||!right)){
-          for(const q of curbs)if(Math.abs(q.z-z)<11.84){
-            if(!left&&q.x<0)lo=Math.max(lo,q.x+9.61)
-            else if(!right&&q.x>=0)hi=Math.min(hi,q.x-9.61)
-          }
-          // Leave space between two unconnected forecourts on a tight turn.
-          for(const q of neighbours)if(Math.abs(q.x)>64){
-            const limit=(q.x*q.x+q.z*q.z-2*q.z*z)/(2*q.x)
-            if(q.x<0&&!left)lo=Math.max(lo,limit+4)
-            if(q.x>0&&!right)hi=Math.min(hi,limit-4)
-          }
-        }
-      }
-      return [lo,hi]
-    }
-    p.connects=(u,z,angle)=>{
-      if(angle)return
-      if(st.canal&&Math.abs(u-74)<1)return 'foot'
-      if(exits.some(g=>Math.abs(g.u-u)<1&&g.z===z))return 'through'
-    }
+    const lanes=st.country==='DE'?stationAccess(this.net,this.geo,st):[]
+    if(st.country==='DE')adjacentStreets(this.net,this.geo,st,b,p,light)
     if(light){
-      approachTown(st,b,p)
+      approachTown(st,b,p,water,lanes)
       b.add(root)
+      water.add(root,this.landscape.canalMat,false)
       this.scene.add(root)
       const tile={root,props:p,tick:this.tick}
       this.approaches.set(st,tile)
@@ -338,9 +355,13 @@ export class StationDistricts {
       const pt=st.local(x,z)
       if(!this.geo.dry(pt.x,pt.z))return false
       const r=house?6.31*Math.max(width,depth):office?8.675*Math.max(width,depth):key.startsWith('tree')?2.017*width:.57
-      if(!freePlot(x,z,r))return false
+      if(!freePlot(x,z,r)||lanes.some(m=>crosses(m,pt.x,pt.z,r)))return false
       if(key.startsWith('local')&&Math.abs(x)<46)return true
-      if(!house&&!office&&Math.abs(x)<59&&Math.abs(z)>(st.lanes.length===2?9.5:17.8))return true
+      if(!house&&!office&&Math.abs(x)<59&&Math.abs(z)>(st.lanes.length===2?9.5:17.8)){
+        // Beside the platform our own tracks are safely behind the kerb.
+        // A neighbouring curve can still cut through the trees or a lamp.
+        return st.country!=='DE'&&st.code!=='ASS'&&st.code!=='ASDM'||this.net.clear(pt.x,pt.z,r+4.7)
+      }
       const spread=st.lanes.length===4?9.1*(1-smooth(44,124,Math.abs(x))):0
       if(!this.net.clear(pt.x,pt.z,4.436+spread+r))return false
       if(house||office){
@@ -352,12 +373,13 @@ export class StationDistricts {
       }
       return true
     }
-    buildStation(st,b,glass,p)
-    if(st.tunnel)subway(st,b,p)
+    buildStation(st,b,glass,p,this.net)
+    if(st.tunnel&&st.country!=='DE')subway(st,b,p)
     if(st.code==='SHL'||st.code==='BFBNL')airport(b,p,st.code==='BFBNL')
     else if(st.code==='UTM')museum(st,b,p)
     else if(st.country==='NL'&&landings[st.code])coast(st,b,p)
     else if(st.code==='HIL'||st.code==='ZZS')bulbCountry(st,b,glass,water,p)
+    else if(st.country==='DE'&&st.code!=='DAH')germanTown(st,b,glass,water,p,lanes)
     else if(st.country!=='NL')southernTown(st,b,glass,water,p,this.net,this.geo)
     else if(st.urban||st.canal)city(st,b,water,p)
     else village(st,b,water,p,this.net,this.geo)
@@ -384,14 +406,19 @@ export class StationDistricts {
         if(dist2(c,s)<far*far)list.push(s)
       })
       list.sort((a,b)=>dist2(a,c)-dist2(b,c))
-      if(list.length&&dist2(list[0],c)<reach*reach){
+      // Dinant's hilltop cable station is across the river. Keep its moving
+      // cars and their supports together when looking down from the citadel.
+      const detailed=(s:Station)=>dist2(s,c)<(s.code==='BNDT'&&reach?Math.max(344,reach):reach)**2
+      if(list.length&&detailed(list[0])){
         const st=list[0]
-        zone.value.set(st.x,st.z,st.axis.x,st.axis.z)
-        deck.value.set(st.ground,st.y,st.lanes.length===4?34.87:25.04)
+        const mid=(st.forecourt+st.rearAnnex)/2,half=(st.forecourt-st.rearAnnex)/2
+        zone.value.set(st.x-mid*st.axis.z,st.z+mid*st.axis.x,st.axis.x,st.axis.z)
+        deck.value.set(st.ground,st.y,frontage(st).front+5.788-mid,half)
       }
       const use:Station[]=[]
       for(const s of list){
-        if(use.length>=3||dist2(s,c)>=reach*reach)break
+        if(use.length>=3||!reach||dist2(s,c)>=Math.max(reach,344)**2)break
+        if(!detailed(s))continue
         if(use.some(u=>dist2(s,u)<302**2))continue
         let tile=this.tiles.get(s)
         if(!tile){
@@ -405,15 +432,30 @@ export class StationDistricts {
         const pos=rig.camera.position
         tile.props.detail((pos.x-s.x)**2+(pos.y-s.y)**2+(pos.z-s.z)**2<(quality===0?76:quality===1?118:195)**2)
         tile.props.move(life,wind)
-        for(const part of tile.props.indoor)part.visible=rig.eyeLevel
+        for(const part of tile.props.indoor)part.visible=rig.eyeLevel||rig.tunnelCam
         for(const update of tile.props.updates)update(sim)
+        for(const layer of ['wing','outer'] as const){
+          const bank=s[layer]
+          if(!bank)continue
+          const props=tile[layer]||this.lower(tile,bank)
+          props.detail(rig.eyeLevel||d<155)
+          props.move(life,wind)
+          for(const update of props.updates)update(sim)
+        }
+        if(s.lower&&(!s.lower.below||s.code==='DBHBF'||s.code==='BFN'||s.code==='DDH'&&rig.section?.st===s||(rig.eyeLevel||rig.tunnelCam)&&pos.y<s.ground-1.25)){
+          const props=tile.lower||this.lower(tile,s.lower)
+          props.root.visible=true
+          props.detail(rig.eyeLevel||d<155)
+          props.move(life,wind)
+          for(const update of props.updates)update(sim)
+        }else if(tile.lower)tile.lower.root.visible=false
         use.push(s)
         this.visible.set(s,tile)
       }
       // Connect incoming roads even when the next full-size district
       // would overlap this one. Never delay the near station for these.
       for(const s of list){
-        if(this.visible.has(s)||customYard(s))continue
+        if(this.visible.has(s)||s.tunnel&&customYard(s))continue
         let tile=this.approaches.get(s)
         if(!tile){
           if(!canStreamBuild())continue

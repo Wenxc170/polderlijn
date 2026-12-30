@@ -36,13 +36,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck & unit tests
-        run: pnpm check && pnpm test
+        run: pnpm check && pnpm test:all
 
       - name: Build web bundle & offline single-file HTML
         run: |
           pnpm release
-          npx vite build
-          cp Polderlijn-Benelux.html dist/Polderlijn-Benelux.html
+          pnpm exec vite build
+          cp Polderlijn-Europa.html dist/Polderlijn-Europa.html
+          cp SOURCES.md dist/SOURCES.md
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -59,7 +59,7 @@ export function swanBridge(b:Batch,y:number,props?:Props){
     m.rotation.y=-side*Math.PI/2
     props.root.add(m)
     props.updates.push(sim=>{
-      const d=mod(sim.elapsed*2.14+i*26.6+side*5.41,133)-66.5
+      const d=mod(sim.sceneTime*2.14+i*26.6+side*5.41,133)-66.5
       const a=Math.max(0,Math.abs(d)-38.5)
       m.position.set(x-side*1.42,y+deck+.09-a*.313,-117+d*side)
       m.rotation.z=a>0?-Math.sign(d)*.303:0
@@ -121,6 +121,57 @@ function loader(k:number){
   if(k)b.box(-.993,1.721,0,5.476,2.064,2.032,paint[k])
   return b
 }
+// North approach to the Swan. The two turning circles serve the cargo
+// apron and the offices without sending cars into the viaduct embankment.
+function dockRoad(b:Batch,p:Props,y:number){
+  const asphalt=0x505963,kerb=0xbcb6a9,z=-187,left=-207,right=-77
+  b.slab(-182,y+.117,-171.3,73,42.9,kerb)
+  b.slab(-100,y+.133,-178,54,8.96,kerb)
+  b.slab(-142,y+.138,z,136,10.7,kerb)
+  b.slab(-142,y+.186,z,right-left,7.4,asphalt)
+  b.slab(-135,y+.18,-182.96,10.67,2.81,asphalt)
+  for(const x of [left,right]){
+    b.cylinder(x,y+.046,z,7.51,.218,kerb,7.51,24)
+    b.cylinder(x,y+.125,z,6.79,.148,asphalt,6.79,24)
+    b.cylinder(x,y+.257,z,1.68,.23,kerb,1.68,16)
+    b.cylinder(x,y+.371,z,1.39,.064,0x748844,1.39,16)
+    p.lamp(x,y+.396,z)
+  }
+  for(let x=-199;x<=-85;x+=4.84)b.slab(x,y+.212,z,2.36,.12,white)
+  for(let i=-3;i<=3;i++)b.slab(-143,y+.221,z+i*.93,2.15,.46,white)
+  b.slab(-181,y+.149,-165.3,61.6,20.7,0x908e85)
+  for(const x of [-203,-156])b.slab(x,y+.154,-179.34,7.21,8.8,0x737876)
+  for(let i=0;i<6;i++){
+    const x=-199+i*8.13
+    b.slab(x-4,y+.184,-161.17,.136,8.91,gold)
+    if(i===2||i===5)continue
+    for(let k=0;k<(i%3?1:2);k++)container(b,x,y+1.445+k*2.63,-161,paint[i+k],k===0)
+  }
+  p.place('dockTruck',()=>loader(4),-175,y+.16,-170.3,Math.PI)
+  for(const x of [-212,-151])p.lamp(x,y+.13,-156.27)
+
+  // Widen the lanes smoothly into tangent semicircles. The same cars
+  // return on the opposite side instead of disappearing at the kerb.
+  const r=4.33,length=right-left,half=length+Math.PI*r
+  for(let i=0;i<8;i++){
+    const m=car(i%7).mesh()
+    p.root.add(m)
+    p.updates.push(sim=>{
+      const d=mod(sim.sceneTime*5.27+i*half/4,2*half),k=d<half?1:-1,t=d%half
+      const origin=k>0?left:right,heading=k>0?0:Math.PI
+      if(t<length){
+        const a=Math.min(1,t/8,(length-t)/8)*Math.PI
+        const offset=(r-1.56)*(1+Math.cos(a))*.5
+        m.position.set(origin+k*t,y+.209,z+k*(1.56+offset))
+        m.rotation.y=heading+(t<length*.5?1:-1)*Math.atan((r-1.56)*Math.PI/16*Math.sin(a))
+      }else{
+        const turn=(t-length)/r
+        m.position.set(origin+k*(length+r*Math.sin(turn)),y+.209,z+k*r*Math.cos(turn))
+        m.rotation.y=heading+turn
+      }
+    })
+  }
+}
 export function port(b:Batch,p:Props,y:number,rotterdam:boolean){
   if(rotterdam)swanBridge(b,y,p)
   p.boat(-244,95,-117,y+.124,0,true,3)
@@ -144,8 +195,7 @@ export function port(b:Batch,p:Props,y:number,rotterdam:boolean){
   }
   if(rotterdam){
     b.slab(-135,y+.248,-48,10.77,5.214,0x545d65)
-    b.slab(-143,y+.183,-187,137,7.4,0x555e62)
-    p.traffic(-207,-77,-187,y+.21,0,4)
+    dockRoad(b,p,y)
     for(let i=0;i<3;i++){
       const x=-155-i*20
       b.cylinder(x,y+7.03,-68,8.62,14.36,0xd8dacf,8.62,20)
@@ -157,6 +207,8 @@ export function port(b:Batch,p:Props,y:number,rotterdam:boolean){
     }
   }
   for(let j=0;j<5;j++){
+    // Keep the sightline across the quay to the central station open.
+    if(rotterdam&&(j===2||j===3))continue
     const x=-95+37.7*j
     barge(b,x,y+.125,-95,j)
     b.at(x,y,-77,0,()=>{
@@ -200,7 +252,7 @@ export function port(b:Batch,p:Props,y:number,rotterdam:boolean){
     const crate=box.mesh(),trolley=sled.mesh(),lines=ropes.mesh(),lock=catcher.mesh()
     p.root.add(trolley,lines,lock,crate)
     p.updates.push(sim=>{
-      const phase=mod(sim.elapsed/(91+j*3)+.217*j,1)
+      const phase=mod(sim.sceneTime/(91+j*3)+.217*j,1)
       const t=phase>.5?1-phase:phase
       const u=smooth(.131,.363,t)
       const z=-65-28.36*u

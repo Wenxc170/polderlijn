@@ -60,7 +60,7 @@ function centre(st:Station,b:Batch,p:Props){
   for(let j=-1;j<=1;j++)b.box(j*12.841,y+4.865,-23.005,10.444,.142,.169,0xffdf9f,-1.321)
   for(let i=0;i<17;i++)p.person(p.rng.range(-14.591,14.862),y+.117,p.rng.range(-26.634,-20.871),p.rng.range(0,TAU))
   // Compress the walk to the Grand-Place into a few blocks.
-  townHall(b,p,-30.4,y,-64.443)
+  townHall(b,p,-54.67,y,-64.443)
 }
 function townHall(b:Batch,p:Props,x:number,y:number,z:number){
   b.at(x,y,z,0,()=>{
@@ -68,6 +68,12 @@ function townHall(b:Batch,p:Props,x:number,y:number,z:number){
     for(const k of [-1,1]){
       const count=k===1?10:7,w=count*2.541,u=(w/2+4.491)*k
       b.box(u,8.096,0,w,16.192,10.727,ivory)
+      b.at(u,0,-5.409,Math.PI,()=>{
+        for(let j=0;j<count;j++){
+          const x=(j-(count-1)/2)*2.541
+          for(const h of [2.521,7.424,12.527])gothic(b,x,h,.058,1.672,3.28,white,j%3?.544:.213)
+        }
+      })
       b.extrudeX(u-w/2-.361,u+w/2+.361,[[16.15,-5.788],[23.965,.458],[16.15,5.777]],slate)
       for(const h of [4.827,9.944,15.405,16.175])b.box(u,h,0,w+.491,.42,11.416,0xbca783)
       for(let j=0;j<count;j++){
@@ -157,7 +163,7 @@ function terminal(st:Station,b:Batch,gl:Batch,p:Props){
       b.orb(-26.312,67.021,-3.423,.206,.203,.263,0xff4632,6,3,-2.61)
       for(let j=0;j<17;j++){
         const x=j*4.999-40
-        if(j<16)gl.face([x,7.959,6],[x+5,7.959,6],[x+5,9.414,11.923],[x,9.414,11.923],0xbad4d3)
+        if(j<16)gl.face(b.transform(x,7.959,6),b.transform(x+5,7.959,6),b.transform(x+5,9.414,11.923),b.transform(x,9.414,11.923),0xbad4d3)
         b.beam([x,7.947,6],[x,9.415,11.972],.183,white)
         b.beam([x,9.416,11.963],[x,7.047,8.827],.152,silver)
       }

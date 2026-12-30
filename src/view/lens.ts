@@ -62,45 +62,58 @@ export class LensPass {
       void main(){
         vec2 pixel=1./size;
         vec2 uv=tc;
-        float glitch=odd*step(.94,sin(life*2.4))*step(.87,random(vec2(floor(uv.y*50.),floor(life*12.))));
-        uv.x+=glitch*.006*sin(80.*life);
-        float z=zView(uv);
-        vec3 col=texture2D(photo,uv).rgb;
-        float dist=abs(z-focus)/max(focus,z);
-        float farblur=1.-smoothstep(.6,1.,(uv.y-.5)*.9+.5);
-        float blur=smoothstep(.155,.69,dist)*dof*(.64+.47*abs(uv.y-.52)*2.);
-        float radius=(5.9*blur+.19)*clamp(size.y/900.,.7,1.75);
-        float contact=0.;
-        vec2 dir=vec2(.992,.121);
-        mat2 turn=mat2(-.7374,.6755,-.6755,-.7374);
-        vec3 halo=vec3(0.),acc=col*1.5;
-        float weight=1.5;
-        float scale=clamp(1.4*size.y/max(1.,z),3.,16.);
-        for(int i=0;i<12;i++){
-          dir=turn*dir;
-          float f=sqrt((float(i)+1.)/12.);
-          vec2 delta=dir*f*pixel;
-          if(ao>.01){
-            float dv=z-zView(uv+delta*scale);
-            float thickness=clamp(z*.002,.035,.95);
-            contact+=smoothstep(thickness,thickness*3.4,dv)*(1.-smoothstep(thickness*4.,thickness*11.,dv));
-          }
-          if(blur>.014){
-            vec2 s=uv+delta*radius;
-            vec3 tap=texture2D(photo,s).rgb;
-            float k=.82+smoothstep(.64,1.,dot(tap,vec3(.33)));
-            acc+=tap*k;
-            weight+=k;
-          }
-          if(night>.035||i<5){
-            vec3 lit=texture2D(photo,uv+delta*(night>.035?16.:7.)).rgb;
-            float h=max(lit.r,max(lit.g,lit.b));
-            halo+=lit*smoothstep(.59,.96,h)*(1.1-f);
-          }
+        float glitch=0.;
+        if(odd>.0){
+          glitch=step(.94,sin(life*2.4))*step(.87,random(vec2(floor(uv.y*50.),floor(life*12.))));
+          uv.x+=glitch*.006*sin(80.*life);
         }
-        col=acc/weight;
-        col*=1.-min(.44,contact*.043)*ao;
-        col+=halo*(.021+.073*night);
+        vec3 col=texture2D(photo,uv).rgb;
+        // A uniform branch keeps the whole quad on one path. Beyond 13 m
+        // the halo is at full strength, and blur is at most 1.13 * dof.
+        float z=13.;
+        vec3 halo=vec3(0.);
+        if(ao>.01||dof>.012||night>.035||clip.x<13.){
+          z=zView(uv);
+          float dist=abs(z-focus)/max(focus,z);
+          float blur=smoothstep(.155,.69,dist)*dof*(.64+.47*abs(uv.y-.52)*2.);
+          float radius=(5.9*blur+.19)*clamp(size.y/900.,.7,1.75);
+          float contact=0.;
+          vec2 dir=vec2(.992,.121);
+          mat2 turn=mat2(-.7374,.6755,-.6755,-.7374);
+          vec3 acc=col*1.5;
+          float weight=1.5;
+          float scale=clamp(1.4*size.y/max(1.,z),3.,16.);
+          for(int i=0;i<12;i++){
+            dir=turn*dir;
+            float f=sqrt((float(i)+1.)/12.);
+            vec2 delta=dir*f*pixel;
+            if(ao>.01){
+              float dv=z-zView(uv+delta*scale);
+              float thickness=clamp(z*.002,.035,.95);
+              contact+=smoothstep(thickness,thickness*3.4,dv)*(1.-smoothstep(thickness*4.,thickness*11.,dv));
+            }
+            if(blur>.014){
+              vec2 s=uv+delta*radius;
+              vec3 tap=texture2D(photo,s).rgb;
+              float k=.82+smoothstep(.64,1.,dot(tap,vec3(.33)));
+              acc+=tap*k;
+              weight+=k;
+            }
+            if(night>.035||i<5){
+              vec3 lit=texture2D(photo,uv+delta*(night>.035?16.:7.)).rgb;
+              float h=max(lit.r,max(lit.g,lit.b));
+              halo+=lit*smoothstep(.59,.96,h)*(1.1-f);
+            }
+          }
+          col=acc/weight;
+          col*=1.-min(.44,contact*.043)*ao;
+        }else{
+          // Daylight on flat atlas colours: the five original halo weights
+          // sum to 3.08023. Reuse the centre sample and preserve exposure.
+          float h=max(col.r,max(col.g,col.b));
+          halo=col*(3.08023*smoothstep(.59,.96,h));
+        }
+        col+=halo*(.021+.073*night)*smoothstep(4.,13.,z);
         float glass=0.;
         if(rain>.02){
           float r=rainLayer(uv,.89)+rainLayer(uv*1.16+5.,1.65);

@@ -223,16 +223,61 @@ export function church(b:Batch,x:number,y:number,z:number,angle:number,scale=1) 
     b.cylinder(0,42.36,3.5,.082,3.7,0xc59049,.09,5)
   })
 }
-export function centralHall(b:Batch,p:Props,y:number,name:string) {
+export function centralHall(b:Batch,p:Props,y:number,name:string,offset=0) {
   const brick=0xa74c33,r=new Rng(238),stone=0xe4c998
-  const z=-29.6
+  const z=-29.6+offset,base=offset?3.356:0
+  const gold=0xd4a853,teal=0x26484d
+  // The west tower indicates the wind. The east tower keeps railway time.
+  // The weather engine has strength but no compass heading, so the vane
+  // wanders slowly around a westerly bearing, faster in strong wind.
+  const rose=(x:number,h:number,v:number)=>{
+    const radius=2.432
+    b.ring(x,h,v,radius,radius,teal,32,.12)
+    b.ring(x,h,v+.026,radius,.208,gold,32)
+    b.ring(x,h,v+.044,radius-.318,.059,stone,32)
+    for(let i=0;i<16;i++){
+      const a=i*TAU/16
+      const pt=(t:number,d:number,w:number):Pt=>[x+Math.sin(t)*d,h+Math.cos(t)*d,v+w]
+      const c=pt(a,i%2?.896:i%4?1.354:1.859,.073)
+      b.face(pt(a,0,.073),pt(a-.242,.66,.073),c,null,stone)
+      b.face(pt(a,0,.073),c,pt(a+.242,.66,.073),null,gold)
+    }
+    const hand=new Batch()
+    hand.box(0,.345,0,.166,3.311,.091,0xebbe60)
+    hand.face([-.44,1.331,.053],[0,2.192,.053],[.44,1.331,.053],null,0xffdc86)
+    hand.ring(0,0,.064,.274,.274,stone,12)
+    const mesh=hand.mesh(undefined,false)
+    mesh.position.set(...b.transform(x,h,v+.158))
+    mesh.rotation.order='YXZ'
+    mesh.rotation.y=-Math.atan2(b.s,b.c)
+    p.root.add(mesh)
+    p.updates.push(sim=>{
+      const wind=sim.weather.wind
+      mesh.rotation.z=1.205+.376*Math.sin(sim.sceneTime*.097)+wind*.289*Math.cos(sim.sceneTime*.871)
+    })
+  }
   b.at(-8,y,z,0,()=>{
-    b.box(0,7,0,110,14.2,14,brick)
+    b.box(0,7+base*.5,0,110,14.2-base,14,brick)
+    if(offset){
+      // Full-height passage openings beneath the building, including the
+      // separate cycle tunnel at the western end. No solid ground-floor box.
+      for(const [lo,hi] of [[-55,-47.73],[-41.57,-41.13],[52.061,55]]){
+        b.box((lo+hi)*.5,1.639,0,hi-lo,3.321,14,brick)
+        for(const h of [1.33,2.37])b.box((lo+hi)*.5,h,0,hi-lo,.184,14.762,stone)
+      }
+      for(const u of [-16.307,-6.277,3.014,10.892,19.71,24.506,30.464]){
+        for(const k of [-1,1]){
+          b.box(u,1.752,k*6.764,.631,3.562,.897,brick)
+          b.box(u,.386,k*6.764,.811,.776,1.024,stone)
+          b.box(u,3.157,k*6.764,.968,.184,1.101,stone)
+        }
+      }
+    }
     b.extrudeX(-55,55,[[13.91,8.11],[18.72,3.96],[18.72,-3.96],[13.91,-8.11]],slate)
     for(let j=-18;j<=18;j++)b.beam([j*2.98,13.96,8.153],[j*2.98,18.813,3.92],.15,0x79837b)
     for(let j=-17;j<=17;j++){
       const x=3.023*j
-      b.box(x+1.53,7.02,7.12,.274,14,.42,0xc28253)
+      b.box(x+1.53,7.02+base*.5,7.12,.274,14-base,.42,0xc28253)
       gothic(b,x,5.178,7.23,1.998,3.959,stone,r.range(.28,1.1))
       gothic(b,x,10.611,7.259,1.829,3.106,stone,r.range(.058,.928))
       if(j%2===0){
@@ -242,17 +287,19 @@ export function centralHall(b:Batch,p:Props,y:number,name:string) {
         steppedRoof(b,x,17.1,7.03,2.4,1.88,1.614,0x334b50)
       }
     }
-    for(const h of [1.33,2.37,7.96,8.49,13.73,14.12])b.box(0,h,0,110.28,.184,14.762,stone)
+    for(const h of [1.33,2.37,7.96,8.49,13.73,14.12])if(h>base)b.box(0,h,0,110.28,.184,14.762,stone)
     for(const j of [-1,1]){
       const x=20*j
-      b.box(x,10.976,1.076,9.7,21.951,15.744,brick)
+      b.box(x,10.976+base*.5,1.076,9.7,21.951-base,15.744,brick)
       for(const k of [-1,1]){
-        b.box(x+k*4.6,11.65,8.66,.895,23.39,1.088,0xc48352)
+        b.box(x+k*4.6,11.65+base*.5,8.66,.895,23.39-base,1.088,0xc48352)
         finial(b,x+k*4.62,23.35,8.72,.682,slate)
       }
       for(let i=-1;i<=1;i++)gothic(b,x+i*2.445,10.349,9.061,1.734,5.207,stone,.74)
-      for(const h of [2.6,7.1,14.56,15.026,20.89,21.76])b.box(x,h,1.096,10.01,.267,16.116,stone)
-      clock(b,x,18.012,9.3,2.432,p)
+      for(const h of [2.6,7.1,14.56,15.026,20.89,21.76])if(h>base)b.box(x,h,1.096,10.01,.267,16.116,stone)
+      b.panel(x,18.012,9.231,5.651,5.64,0x783628)
+      if(j<0)rose(x,18.012,9.3)
+      else clock(b,x,18.012,9.3,2.432,p)
       for(const k of [-1,1])b.at(x+k*4.936,0,1.09,-k*Math.PI/2,()=>{
         for(const u of [-5.18,-2.59,0,2.59,5.18])gothic(b,u,17.72,0,1.27,3.02,stone,.56)
       })
@@ -278,15 +325,76 @@ export function centralHall(b:Batch,p:Props,y:number,name:string) {
       })
       steppedRoof(b,u,16.746,0,7.664,16.417,5.814,slate)
     }
-    b.box(0,8.956,1.325,29.892,17.95,14.76,brick)
-    const front=8.783
-    for(const k of [-1,1])b.beam([k*15.273,17.867,front],[0,24.007,front],.742,stone,.691)
+    b.box(0,8.956+base*.5,1.325,29.892,17.95-base,14.76,brick)
+    const front=8.783,back=-8.168
+    // Both pediments belong to a single cross-gable with a lead ridge.
+    for(const k of [-1,1]){
+      b.beam([k*15.273,17.867,front],[0,24.007,front],.742,stone,.691)
+      const e=k*15.342,a=k>0?front:back,c=k>0?back:front
+      b.face([0,23.981,a],[e,17.813,a],[e,17.813,c],[0,23.981,c],slate)
+      for(let i=-3;i<=3;i++){
+        const v=.32+i*2.234
+        b.beam([e,17.844,v],[0,24.032,v],.094,0x70807d)
+      }
+    }
+    b.beam([0,24.047,back],[0,24.047,front],.237,teal)
     b.face([-15.04,17.732,front],[15.04,17.732,front],[0,23.961,front],null,brick)
     for(let i=-4;i<=4;i++)gothic(b,3.052*i,13.292,front+.144,1.85,5.897,stone,.72)
-    for(let i=-1;i<=1;i++)gothic(b,7.878*i,4.662,front+.14,5.189,5.335,stone,1.04)
+    for(let i=-1;i<=1;i++)gothic(b,7.878*i,offset?5.369:4.662,front+.14,5.189,offset?3.841:5.335,stone,1.04)
     b.box(0,17.834,front,30.449,.471,.933,stone)
-    b.ring(0,21.461,front+.18,1.05,1.05,0xd2a348,8)
+    const crest=(v:number)=>{
+      b.ring(0,21.642,v,1.063,1.063,gold,8)
+      b.panel(0,21.635,v+.024,1.23,1.518,0xa02827)
+      b.panel(0,21.635,v+.041,.556,1.518,0x1d2d36)
+      for(const u of [-.46,0,.46])for(const k of [-1,1])
+        b.beam([-.144,u+21.635+k*.144,v+.061],[.144,u+21.635-k*.144,v+.061],.086,0xf8efe1,.041)
+    }
+    crest(front+.181)
+    for(let j=-8;j<=8;j++){
+      const u=j*1.661
+      b.panel(u,9.062,front+.212,1.427,.622,j%2?0x355964:0x7a3528)
+      b.face([u-.365,9.062,front+.225],[u,9.325,front+.225],[u+.365,9.062,front+.225],[u,8.799,front+.225],gold)
+    }
     finial(b,0,24.14,front,.535,0x425c57)
+    // Stationsplein façade, seen from the tram stops instead of the IJ.
+    b.at(0,0,-7.446,Math.PI,()=>{
+      b.box(0,8.614,-.18,109,10.445,.691,brick)
+      b.box(0,10.647,.267,29.851,9.547,.961,brick)
+      b.box(0,15.898,0,29.912,4.013,1.346,brick)
+      for(const j of [-1,1]){
+        b.beam([j*15.273,17.867,.722],[0,24.007,.722],.742,stone,.691)
+        const x=j*20
+        b.box(x,12.631,.027,9.719,18.638,1.489,brick)
+        for(const k of [-1,1]){
+          b.box(x+k*4.561,13.092,.718,.886,19.554,1.048,0xc48352)
+          finial(b,x+k*4.561,22.831,.718,.611,slate)
+        }
+        for(const h of [3.317,7.164,14.56,15.026,20.89,21.76])b.box(x,h,.842,10.01,.267,.578,stone)
+        for(let i=-1;i<=1;i++)gothic(b,x+i*2.445,10.349,.864,1.734,5.207,stone,.74)
+        if(j>0)rose(x,18.012,.934)
+        else clock(b,x,18.012,.934,2.432,p)
+      }
+      b.face([-15.04,17.732,.722],[15.04,17.732,.722],[0,23.961,.722],null,brick)
+      b.box(0,17.834,.711,30.449,.471,.933,stone)
+      b.box(0,3.578,0,108.295,.281,1.192,stone)
+      for(let i=-17;i<=17;i++){
+        const x=3.023*i
+        if(Math.abs(i)>=5&&Math.abs(i)<=8)continue
+        b.box(x+1.5,8.61,-.169,.254,10.384,.877,0xc48252)
+        const core=Math.abs(i)<5
+        gothic(b,x,5.325,core?.786:.187,1.972,3.217,stone,r.range(.279,1.09))
+        gothic(b,x,core?13.043:10.833,core?.786:.187,1.816,core?5.559:3.77,stone,r.range(.19,.888))
+      }
+      crest(.836)
+      finial(b,0,24.14,.788,.535,0x425c57)
+      for(let i=-2;i<=2;i++){
+        const x=5.098*i
+        b.box(x,3.694,1.436,5.096,.182,2.813,teal)
+        b.box(x,3.597,2.849,5.096,.161,.131,gold)
+        b.box(x,3.52,1.782,3.126,.118,.231,0xffdf9b,-.91)
+        b.beam([x+2.41,3.76,2.712],[x+2.41,5.483,.22],.092,teal)
+      }
+    })
   })
   const tex=labelTexture(1024,96,g=>{
     g.fillStyle='#f6e9c4';g.fillRect(0,0,1024,96)
@@ -295,6 +403,7 @@ export function centralHall(b:Batch,p:Props,y:number,name:string) {
     g.fillText(name.toUpperCase().split('').join(' '),512,52,972)
   })
   placard(p.root,tex,-8,y+19.347,z+9.135,19.51,1.83)
+  placard(p.root,tex,-8,y+19.347,z-8.601,19.51,1.83,Math.PI)
 }
 export function localHall(b:Batch,y:number,large:boolean,modern:boolean) {
   const w=large?60:26,h=large?9:6,z=large?-27:-14

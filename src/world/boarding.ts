@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {clamp,smooth} from '../core/math.ts'
 import type {Train,Simulation} from '../core/sim.ts'
+import {islands,platformLength,platformSide,platformSection} from '../core/fixtures.ts'
+import {copingInset,germanStation} from '../core/stationDesign.ts'
 import {Batch,modelMat,shared} from './kit.ts'
 import {person} from './props.ts'
 
@@ -13,7 +15,15 @@ carriageMat.onBeforeCompile=(shader,r)=>{
   shader.vertexShader='attribute float leaf; attribute float opening; varying float glazing;\n'+shader.vertexShader
     .replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      glazing=step(2.5,leaf);
+      glazing=step(2.5,leaf)*(1.-step(3.5,leaf));
+      if(leaf>3.5){
+        float a=opening+step(0.,position.z)*1.570796;
+        float c=cos(a),s=sin(a);
+        if(leaf>4.5){
+          vec2 axle=vec2(-3.05+(leaf-5.)*1.528,.717);
+          transformed.xy=axle+mat2(c,-s,s,c)*(position.xy-axle);
+        }else transformed.xy+=vec2(s,c-1.)*.343;
+      }
       if(leaf!=0.&&leaf<2.5&&position.z*opening>0.){
         float a=abs(opening);
         if(abs(leaf)<1.5){
@@ -87,7 +97,7 @@ export function doorPhase(t:Train,sim:Simulation){
   if(!t.calling||t.model==='CARGO')return 0
   const a=sim.elapsed-t.callTime,b=sim.readyIn(t)
   const along=t.link.port(t.from)*(t.finished?-1:1)
-  return smooth(.6,4.4,Math.min(a,b))*Math.sign(t.platform)*along
+  return smooth(.6,4.4,Math.min(a,b))*platformSide(t.floor,t.platform)*along
 }
 
 // The same people are used by all stations. Their gait is tied to distance
@@ -111,7 +121,17 @@ walkMat.onBeforeCompile=(shader,r)=>{
       if(visibility<.998&&fract(dot(gl_FragCoord.xy,vec2(.75487767,.56984029)))>visibility)discard;`)
 }
 shared.add(walkMat)
+function retractableStep(){
+  const b=new Batch()
+  b.box(0,-.031,0,1.413,.073,1,0x676d71)
+  for(const s of [-1,1])b.box(s*.646,.011,0,.068,.024,1,0xf5bd24)
+  const m=new T.InstancedMesh(b.geometry(),modelMat,64)
+  m.count=0;m.frustumCulled=false;m.receiveShadow=true
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  return m
+}
 export class Boarding {
+  private step=retractableStep()
   pool=Array.from({length:10},(_,i)=>{
     const g=person(i).geometry(true)
     const stride=new T.InstancedBufferAttribute(new Float32Array(64*2),2)
@@ -124,19 +144,35 @@ export class Boarding {
   })
   matrix=new T.Matrix4()
   constructor(parent:T.Group){
+    parent.add(this.step)
     for(const {m} of this.pool)parent.add(m)
   }
-  begin(){for(const {m} of this.pool)m.count=0}
+  begin(){this.step.count=0;for(const {m} of this.pool)m.count=0}
   add(t:Train,sim:Simulation,index:number,centroid:number,tail:boolean,positions:number[]){
-    const left=sim.readyIn(t),elapsed=sim.elapsed-t.callTime,side=Math.sign(t.platform)
+    const left=sim.readyIn(t),elapsed=sim.elapsed-t.callTime,side=platformSide(t.floor,t.platform)
     const origin=t.from===t.origin,access=t.usage(t.from)
     const along=t.link.port(t.from)*(t.finished?-1:1)
-    const width=Math.abs(t.platform),z=side*(width+1.215)
-    const max=t.from.lanes.length===4?43:t.stock.cars>4?40:37
+    const plan=germanStation(t.floor),section=platformSection(t.floor),z=t.platform+side*1.215
+    // The stopping point is the physical bank, which may be offset from the
+    // parent station or one storey below it. Keep both feet on the platform.
+    const st=t.floor,max=platformLength(st)*.5-.681
+    const island=section?.rhine?islands(st)[st.lanes.indexOf(t.platform)]:0
     for(const [door,offset] of positions.entries()){
       const seed=t.id+index*13+door*23+t.stops*31
       const x=along*(centroid+offset*(tail?-1:1))
       if(Math.abs(x)>max-.4)continue
+      // On a chamfered platform the outermost vestibule can be beyond
+      // the standard plug step. Extend it only while that door is open.
+      const gap=copingInset(section,x,island,-side)
+      if(gap>.058&&this.step.count<this.step.instanceMatrix.count){
+        const depth=(.347+gap)*smooth(.04,.598,Math.abs(doorPhase(t,sim)))
+        const p=st.local(x,t.platform+side*(1.941+depth*.5))
+        this.matrix.makeRotationY(-Math.atan2(st.axis.z,st.axis.x))
+        this.matrix.elements[8]*=depth
+        this.matrix.elements[10]*=depth
+        this.matrix.setPosition(p.x,st.y+1.035,p.z)
+        this.step.setMatrixAt(this.step.count++,this.matrix)
+      }
       const go=along*(tail?-1:1)*(offset>0?-1:1)
       // Load and unload in separate waves. Respect pick-up / set-down only stops.
       for(const out of [true,false]){
@@ -151,9 +187,9 @@ export class Boarding {
         const sign=out?1:-1
         const a=clamp(phase*.53)
         const turn=smooth(.947,2.38,phase)
-        const u=x+go*Math.max(0,phase-1.09)*turn*.789
-        const v=z+side*(2.385*a+.049*turn)
-        const st=t.from,p=st.local(u,v)
+        const u=clamp(x+go*Math.max(0,phase-1.09)*turn*.789,-max,max)
+        const v=z+side*((plan?.paired?2.027:(plan?1.856:2.385)+copingInset(section,u,island,-side))*a+.049*turn)
+        const p=st.local(u,v)
         const facing=sign*side*Math.PI*.5
         const angle=Math.atan2(st.axis.z,st.axis.x)+facing*(1-go*sign*turn)
         const vis=smooth(.04,.422,phase)*(1-smooth(6.61,7.917,phase))
@@ -165,6 +201,8 @@ export class Boarding {
     }
   }
   end(){
+    this.step.visible=this.step.count>0
+    if(this.step.visible)this.step.instanceMatrix.needsUpdate=true
     for(const {m,stride} of this.pool){
       m.visible=m.count>0
       if(m.count){m.instanceMatrix.needsUpdate=true;stride.needsUpdate=true}

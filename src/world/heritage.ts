@@ -208,7 +208,8 @@ export function museum(st:Station,b:Batch,p:Props){
   const y=st.ground
   b.box(0,y+.074,-16.057,136,.211,65,0xbcb091)
   b.slab(-12,y+.081,23,181,6.2,grey)
-  p.traffic(-98,70,23,y+.124,0,4)
+  b.slab(-12,y+.101,27,181,1.72,0x9f4d3f)
+  p.plaza(-102.5,78.5,23,y+.124,4)
   p.cycle(-101,72,27,y+.132,0,4)
   for(let j=0;j<19;j++){
     const x=-88+8.572*j
@@ -263,7 +264,7 @@ export function museum(st:Station,b:Batch,p:Props){
     const puff=wisp.mesh(undefined,false,false)
     p.root.add(puff)
     p.updates.push(sim=>{
-      const t=mod(sim.elapsed+j*1.63,18)
+      const t=mod(sim.sceneTime+j*1.63,18)
       puff.visible=t<7
       if(!puff.visible)return
       puff.position.set(-16.616+.122*t*t,y+6.361+t*1.331,-32-.161*t)

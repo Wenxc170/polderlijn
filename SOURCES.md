@@ -36,6 +36,14 @@
 - 法国站台布局按 [SNCF Gares & Connexions · DRG 2017 附录 B1](https://www.garesetconnexions.sncf/sites/default/files/field_files/2015-08/2017_annexe_b1.pdf#page=22) 所列站台边分组。该版早于时刻表，可能与现状有出入。里尔按 43/45 和 44/46 分组，蒂永维尔为 A/B、C/D、E/F。只计旅客站台边，未计存车线、检修线和无站台的通过线。
 - 调度台显示旅客股道与相邻区间的关系，箭头和道岔几何经过简化。图定到发间隔不包括无公开数据的清客、整备和调车。3D 场景通常有两条或四条模型股道，与联控股道分开编号。布鲁塞尔南北干线模拟两对平行轨道。
 
+## 各地站名牌与电子屏
+
+下列照片只作造型和排版参考。屏幕、钟表和标牌由程序绘制，游戏包没有内嵌这些照片。电子屏读取沙盘的时间、预计发车、编组和调度股道。模型车厢数、停车区段和每块屏的安装位置经过缩减。个别车站沿用不同时期的设备。
+
+- 比利时的站名用深蓝底、白色细框和大写字母。参考 [Namur 站台](https://commons.wikimedia.org/wiki/File:Perron_Namur.jpg) 和[布鲁塞尔南站双语牌](https://commons.wikimedia.org/wiki/File:SNCB-NMBS_Panneau_Bruxelles-Midi.png)。传统发车表取材于[南站黄字总表](https://commons.wikimedia.org/wiki/File:Brusel,_Gare_du_Midi,_odjezdov%C3%A1_tabule.jpg)，新式屏参考 [SNCB 旅客信息屏](https://www.belgiantrain.be/fr/news/screen)、[数字发车表](https://commons.wikimedia.org/wiki/File:Infobord_2023.jpg)和[站台屏实拍](https://commons.wikimedia.org/wiki/File:Trein_rijdt_niet.jpg)。
+- 卢森堡的白底蓝字站名牌和金黄色支架参考 [Bettembourg 站](https://commons.wikimedia.org/wiki/File:Bettembourg_-_panoramio.jpg)。蓝色竖柜、分区牌和站台电子屏参考 CFL 的 [AURIS 旅客信息系统](https://blogcfl.lu/fr/travauxprojets/sur-les-traces-de-linformation-voyageur-auris-de-linformation-client-en-direct)及[编组显示说明](https://blogcfl.lu/fr/dans-les-coulisses/la-composition-des-trains-cfl)。
+- 德国的总表参考 DB 的 [Hamburg-Harburg 新式发车屏](https://www.bahnhof.de/hamburg-harburg/neue-monitore)。长途车的编组条参考 [Kassel-Wilhelmshöhe 站 ICE 273](https://commons.wikimedia.org/wiki/File:Zugzielanzeiger_Kassel-Wilhelmsh%C3%B6he,_Gleis_1_-_ICE_273_nach_Karlsruhe_Hbf.jpg)。市郊车的分栏倒计时参考 [Hamburg S-Bahn](https://commons.wikimedia.org/wiki/File:Zuganzeiger_2023_Hamburg.jpg)。简式屏参照 [Bad Sassendorf 的 DSA+](https://www.bahnhof.de/bad-sassendorf/zukunftsbahnhof)与 [DB 小站信息设备指南](https://infoplattform-personenbahnhoefe.deutschebahn.com/resource/blob/10787282/7ae6311963f25bed937ae8b3a91b8615/Planungsleitfaden-DDI-V1-0-data.pdf#page=18)。
+
 ## 德法边站与国际车次
 
 - 德国边站的股道查自 DB InfraGO 自 2026 年 12 月 13 日生效的 [Aachen Hbf](https://www.bahnhof.de/downloads/schedule/Regeltafel_1.pdf)、[Aachen West](https://www.bahnhof.de/downloads/schedule/Regeltafel_3.pdf) 与 [Herzogenrath](https://www.bahnhof.de/downloads/schedule/Regeltafel_2744.pdf) 发车表，按运行日、车次和停站核对。Roosendaal 的 S32 采用 SNCB 车次与 NS IFF 股道。恩斯赫德 4a、4b 之间的车挡依据 [DB InfraGO 与 ProRail 边境线路说明](https://www.dbinfrago.com/resource/blob/13174932/9e2e891a399aeb0dbd1c4a1ca29d9a48/Ril-302-9205Z01-INB-2026-data.pdf#page=10)。RB51、RB64 在恩斯赫德的 4b 及沿线两座单股道站按线路条件标注，未计入逐班公开股道统计。
@@ -56,13 +64,34 @@
 - 沿线道路参考 [Natural Earth Roads](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/roads/) 公有领域的 1∶1000 万路网。`tools/road-guide.py` 筛选邻近铁路的干线、相对方位与交叉角度。道路按沙盘的站前街区、轨道和水面重新生成。路口、引桥和路牌只表示局部风貌。
 - 荷兰走廊参考 Rijkswaterstaat 的 [A2](https://www.rijkswaterstaat.nl/wegen/wegenoverzicht/a2-n2) 和 [A16](https://www.rijkswaterstaat.nl/wegen/wegenoverzicht/a16)。Zaltbommel 的斜拉桥参考 [Stadskasteel Zaltbommel 馆藏说明](https://www.collectiegelderland.nl/stadskasteelzaltbommel/object/4d479873-eb46-3d64-89c7-44a9024683b2)。比利时 E40 与 HSL 2 的相对走向参考 [Infrabel 2015 年报告](https://infrabel.be/sites/default/files/generated/files/paragraph/duurzaamheidsverslag_2015_0.pdf#page=22)。
 - 绿心隧道上方的乡间道口由项目选址。红灯和半幅栏杆参考 [ProRail 关于 AHOB 的介绍](https://www.prorail.nl/veiligheid/overwegen/veilig-oversteken)。道口时序和车流按游戏尺度调整。
+- 开合桥参考 [Rijkswaterstaat 的 N99 Kooybrug](https://www.rijkswaterstaat.nl/nieuws/archief/2024/10/n99-voetgangers-en-bromfietsers-via-kooybrug-geen-veerpont) 和 [ProRail 的 Gouwe 铁路桥](https://www.prorail.nl/nieuws/werkzaamheden-aan-lage-gouwespoorbrug-lopen-op-schema)。河底道路参考 [荷兰水利署的水道桥目录](https://geo.rijkswaterstaat.nl/services/ogc/gdr/disk_beheerobjecten/ogc/features/v1/collections/aquaduct/items?f=text%2Fhtml) 与 [弗里斯兰省 Van Harinxmakanaal 规划](https://www.fryslan.frl/_flysystem/media/Uitvoeringsprogramma%20Van%20Harinxmakanaal.pdf#page=17)。桥型、桥址、引道和水陆交通共用的开桥时序都做了缩尺改编。
+- 比德边境 Hergenrath 至 Aachen Hbf 的林区隧道参考 [Eisenbahnen in Aachen 的 Buschtunnel 资料](https://www.aachenbahn.de/seiten/buschtun.php)。双洞口、路堑、标牌与坡度按模型尺度重建。
 
 ## 广播
 
 - 根据车站原坐标对照 [Eurostat GISCO 的 NUTS 2024](https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics/) 判断比利时大区，结合 [SNCB 布鲁塞尔站点目录](https://www.belgiantrain.be/fr/station-information/brussel-bruxelles) 核对双语站。游戏只存车站分类，未包含行政边界文件。Administrative boundaries: © EuroGeographics.
-- 广播脚本由项目编写，离线用 Piper 生成短句、地名和数字，随后裁剪、均衡音量、重采样并用 Opus 压缩。游戏只带合成语音片段。汽笛、四音提示和环境声由 Web Audio 合成。各铁路公司没有录制或认可这些模拟广播。
-- [Pim](https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_NL/pim/medium/MODEL_CARD) 和 [Nathalie](https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_BE/nathalie/medium/MODEL_CARD) 使用 [OHF Voice](https://github.com/OHF-Voice/voice-datasets) 语料。[Thorsten](https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/thorsten/medium/MODEL_CARD) 使用 [Thorsten Voice](https://github.com/thorstenMueller/Thorsten-Voice) 语料。以上语料的模型说明均标注 CC0。
+- 站台使用预先合成的短句、地名和结束语。跨境列车沿途停靠站和图外目的地也有对应语言的读法，每句话由同一个声音读完。车内使用合成语音或独立的现场录音。DB 的德语广播正文均由 Thorsten 合成，包括地名和延误分钟数。运营商没有为游戏专门录音或背书。汽笛、环境声和部分提示音由 Web Audio 合成。法铁四下提示是原创同音脉冲，未收录 SNCF 品牌旋律。
+- NS 的[车站广播示例](https://nieuws.ns.nl/maak-kennis-met-karin-de-nieuwe-omroepstem-van-het-station/)使用「Beste reizigers, de intercity naar …」。Intercity 与 Sprinter 沿用「Dames en heren」的称呼。游戏从当前发车牌读取车种和目的地，接着说明列车是即将进站、等候发车还是晚点。广播省去发车时刻及股道。
+- Piper 语音中，荷兰语和弗拉芒语使用 [Nathalie](https://huggingface.co/rhasspy/piper-voices/blob/main/nl/nl_BE/nathalie/medium/MODEL_CARD)，训练语料来自 [OHF Voice](https://github.com/OHF-Voice/voice-datasets)。[Thorsten](https://huggingface.co/rhasspy/piper-voices/blob/main/de/de_DE/thorsten/medium/MODEL_CARD) 使用 [Thorsten Voice](https://github.com/thorstenMueller/Thorsten-Voice) 语料。以上语料的模型说明均标注 CC0。
 - 法语 [SIWIS](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD) 的训练语料为 Junichi Yamagishi、Pierre-Edouard Honnet、Philip Garner、Alexandros Lazaridis（2017）的 [The SIWIS French Speech Synthesis Database](https://doi.org/10.7488/ds/1705)，University of Edinburgh，许可为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+### 铁路现场录音
+
+共 9 份原始录音，剪成 17 个片段。表中列出作者、原作品和游戏内用途。片段经过剪辑、降噪、语速调整、音量调整、淡入淡出、重采样和 Opus 转码。各段录音单独存放，改编片段沿用下列原许可。原录音中的车次、日期和延误不用于推断游戏当前的运行情况。
+
+| 作者与原作品 | 片段用途 | 许可 |
+|---|---|---|
+| finalCrystine · [Train ambience](https://freesound.org/people/finalCrystine/sounds/176248/) | 荷兰列车提示铃和 OV 卡下车提醒 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| uair01 · [ding_dong_ding.wav](https://freesound.org/people/uair01/sounds/57771/) | 鹿特丹站提示铃 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| LG · [Duisburg station announcement ding dong](https://freesound.org/people/LG/sounds/718032/) | 德国站台提示铃 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Sadiquecat · [SNCF train door opening](https://freesound.org/people/Sadiquecat/sounds/751825/) | 图卢兹列车开门声 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| lex1975 · [NS Sprinter · Rotterdam Centraal](https://freesound.org/people/lex1975/sounds/115865/) | 车内问候、下一站和进站短句、Rotterdam Centraal 两条完整报站、Delft、Den Haag Centraal | [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) |
+| lex1975 · [NS Sprinter · Rotterdam Blaak](https://freesound.org/people/lex1975/sounds/115866/) | Rotterdam Blaak 的下一站预告和进站短报 | [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) |
+| lex1975 · [Het volgende station is Capelle Schollevaar](https://freesound.org/people/lex1975/sounds/113805/) | NS Sprinter 驶往 Capelle Schollevaar 的整句报站 | [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) |
+| pievarino · [SNCF TER Paris Nord Beauvais](https://freesound.org/people/pievarino/sounds/483628/) | TER 始发欢迎词，截去原目的地 | [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) |
+| pievarino · [SNCF annonce arrêt train inopiné](https://freesound.org/people/pievarino/sounds/483629/) | SNCF 区间临停语音 | [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) |
+
+最后 5 份录音中的 12 个片段仅供非商业使用，单独保存在 `src/data/voices-nc.json`。构建前设置环境变量 `POLDER_NO_NC=1` 可以从网页分包版和单文件版中排除它们。上表列出两种构建涉及的全部素材，游戏内的操作指南只列当前版本使用的录音。分发剪辑片段时请保留相应署名、许可链接和改编说明。各条切点及处理参数见 `tools/field-recordings.py` 与 `tools/pa_audio.py`。旧版演示短片保留其生成时的声音，片尾或文件元数据附有对应的署名和许可。
 
 ## 运行库
 

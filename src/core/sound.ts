@@ -1,7 +1,6 @@
 import type { World } from '../view/renderer.ts'
-import { clamp, dist2, mix, smooth } from './math.ts'
-import type { Station } from './network.ts'
-import { atPlatform, lateNotice, onBoard, type Bulletin } from './announcements.ts'
+import { clamp, dist2, smooth } from './math.ts'
+import { BroadcastPlanner } from './broadcasts.ts'
 import { PublicAddress } from './pa.ts'
 
 interface Band { f:BiquadFilterNode, gain:GainNode }
@@ -17,12 +16,10 @@ export class Soundscape {
   platformSpeech=true
   subtitles=true
   pa?:PublicAddress
-  private channel=''
-  private due=0
+  private planner=new BroadcastPlanner()
   private checkAt=0
-  private lastTrain=''
-  private delayBand=-1
-  private called=-1
+  private paused=false
+  pace=1
   on=false
   speech=true
   volume=.44
@@ -31,7 +28,6 @@ export class Soundscape {
   nextGate=0
   lastStrike=0
   lastArrival=-1
-  lastApproach=''
   shut=''
   observed=-1
   nextTick=0
@@ -41,7 +37,7 @@ export class Soundscape {
   constructor(world:World){
     this.world=world
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.pa?.stop();this.releaseHorn(true)}
+      if(document.hidden){this.silence(true);this.releaseHorn(true);this.paused=true}
     })
   }
   private start(){
@@ -79,7 +75,7 @@ export class Soundscape {
     this.master!.gain.setTargetAtTime(this.on?this.volume:0,c.currentTime,.066)
     if(!this.on){
       this.releaseHorn(true)
-      this.pa!.stop();this.channel=''
+      this.silence()
     }else{
       if(ring)this.bell()
       if(c.state!=='running')try{await c.resume()}catch(error){this.on=false;this.releaseHorn(true);throw error}
@@ -166,94 +162,36 @@ export class Soundscape {
     }
     this.nextHorn=t+6
   }
-  private station(){
-    const rig=this.world.camera
-    if(rig.platform)return rig.platform.st
-    if(rig.mode==='free'&&rig.station&&rig.distance<237&&dist2(rig.station,rig.center)<96**2)return rig.station
+  private silence(pausing=false){
+    if(pausing)this.planner.suspend(this.pa?.current)
+    else this.planner.reset()
+    this.pa?.stop();this.pa?.stopDoors()
+    this.checkAt=0
   }
-  private platformMessage(st:Station){
-    const {camera:rig,sim}=this.world
-    const rows=sim.board(st,7)
-    const face=rig.platform?.st===st&&st.platform(rig.platform.lane)
-    // Prefer the next departure on the platform being visited. The audible
-    // track number comes from the dispatch board, never the model lane.
-    const row=rows.find(r=>r.platform===face&&r.wait>4&&r.wait<180)||rows.find(r=>r.wait>4)
-    return {item:atPlatform(st,row),key:row?[row.train.id,row.number,row.road,row.headsign].join('/'):'safety',wait:row?.wait}
+  listen(){
+    if(!this.on||this.world.frozen||!this.volume||document.hidden)return false
+    return this.announce(this.context!.currentTime,true)
   }
-  private play(item:Bulletin,sample=''){
-    const t=this.context!.currentTime
-    this.due=t+9
-    this.pa!.subtitles=this.subtitles
-    void this.pa!.play(item,this.volume,sample)
+  // Retire an obsolete channel in the same interaction, before rendering
+  // a distant station. Never restart a valid call on the same train.
+  syncLocation(){
+    const pa=this.pa
+    if(!pa?.current||!this.context)return
+    if(this.planner.poll(this.world,this,this.context.currentTime,pa.current,false,true)===null)pa.stop()
   }
-  listen(sample='',platform=false){
-    if(!this.on)return false
-    const {camera:rig,net}=this.world,t=rig.train
-    const st=this.station()
-    if(sample){
-      // Clearly marked listening examples. No timetable or train is altered.
-      if(this.pa!.sample===sample){this.pa!.stop();return true}
-      const station=net.byCode[sample==='be'?'BFBMZ':sample==='fr'?'FLE':sample==='de'?'DAH':'DT']
-      if(!station)return false
-      if(platform){this.play(this.platformMessage(station).item,sample);return true}
-      const op=sample==='be'?'NMBS · SNCB':sample==='fr'?'SNCF':sample==='de'?'DB':'NS'
-      const line=net.services.find(q=>q.operator===op)||net.services.find(q=>q.operator.includes(op))!
-      const example={line,number:op,delay:900}
-      this.play(sample==='de'?lateNotice(example)!:onBoard(example,station),sample)
-    }else if(!this.world.frozen&&rig.inside&&this.speech&&t.model!=='CARGO'&&!(rig.mode==='seat'&&rig.quiet)){
-      this.channel='t'+t.id;this.called=t.stops
-      this.play(lateNotice(t)||onBoard(t,t.next))
-      this.lastApproach=t.next.code+t.stops
-      this.delayBand=Math.floor(t.delay/300)
-    }else if(!this.world.frozen&&st&&this.platformSpeech){
-      this.channel='p'+st.code+(rig.platform?.lane??'')
-      const {item,key}=this.platformMessage(st)
-      this.lastTrain=key;this.play(item)
-    }else return false
+  private announce(t:number,manual=false){
+    if(!manual&&t<this.checkAt)return false
+    this.checkAt=t+.127
+    const pa=this.pa!
+    const item=this.planner.poll(this.world,this,t,pa.current,manual,this.blowing)
+    if(item===null)pa.stop()
+    if(!item)return false
+    pa.subtitles=this.subtitles
+    void pa.play(item,this.volume)
     return true
   }
-  private announce(t:number,muted:boolean){
-    const {camera:rig}=this.world,tr=rig.train,pa=this.pa!
-    if(document.hidden){pa.stop();return}
-    if(pa.preview)return
-    const station=this.platformSpeech&&!rig.inside?this.station():undefined
-    const cabin=rig.inside&&!this.quiet&&this.speech&&tr.model!=='CARGO'&&!tr.finished
-    const id=cabin?'t'+tr.id:station?'p'+station.code+(rig.platform?.lane??''):''
-    if(this.channel!==id){
-      pa.stop()
-      this.channel=id;this.lastTrain=this.lastApproach='';this.delayBand=-1
-      this.called=tr.stops;this.due=t+.84;this.checkAt=0
-    }
-    if(muted||!this.volume){pa.stop();return}
-    if(!id||this.blowing||t<this.checkAt)return
-    this.checkAt=t+.18
-    if(station){
-      if(t<this.due||pa.current)return
-      const {item,key,wait}=this.platformMessage(station)
-      this.checkAt=t+2
-      if(key===this.lastTrain||wait!==undefined&&wait>240&&this.lastTrain)return
-      this.play(item);this.lastTrain=key;this.due=t+16
-      return
-    }
-    if(this.called!==tr.stops){
-      this.called=tr.stops
-      // At high time scales let an in-progress approach finish instead
-      // of piling older arrivals up behind the next station.
-      if(!pa.current&&tr.calling&&t>=this.due-3){this.play(onBoard(tr,tr.from,true));return}
-    }
-    if(t<this.due||pa.current)return
-    const late=lateNotice(tr),band=Math.floor(tr.delay/300)
-    if(!late)this.delayBand=-1
-    else if(band>this.delayBand){
-      this.delayBand=band;this.play(late);return
-    }
-    const key=tr.next.code+tr.stops
-    if(key!==this.lastApproach&&(!this.lastApproach||tr.departed&&(tr.pos>32||tr.distanceToStop<264))){
-      this.lastApproach=key
-      this.play(onBoard(tr,tr.next))
-    }
-  }
-  update(){
+  update(pace:number){
+    this.pace=pace||1
     if(!this.on)return
     const {camera:rig,sim}=this.world,w=sim.weather,c=this.context!,t=c.currentTime
     if(t<this.nextTick)return
@@ -282,19 +220,24 @@ export class Soundscape {
       this.pulse(2267,.18,gain*.4)
       this.nextGate=t+.332
     }
-    this.master!.gain.setTargetAtTime(this.pa?.preview&&!document.hidden?this.volume:mute?0:this.volume*(.2+.8*horizon),t,.11)
+    this.master!.gain.setTargetAtTime(mute?0:this.volume*(.2+.8*horizon),t,.081)
+    if(mute||!this.volume){
+      if(!this.paused||this.pa?.current||this.planner.active&&!this.volume)this.silence(mute&&this.volume>0)
+      this.paused=true
+    }else{this.paused=false;this.announce(t)}
     const levels=[(.046+w.wind*.32)*muffled*(1-.85*Number(rig.nightCab)),w.rain*.141*muffled,env*.376,env*.117,w.odd?.529:.012]
     const freqs=[97+177*w.wind+21*Math.sin(t*.7),2343,89+motion*148,561+motion*986,78+Math.sin(t)*6]
     this.beds.forEach(({f,gain},i)=>{
       f.frequency.setTargetAtTime(freqs[i],t,.25)
-      gain.gain.setTargetAtTime(levels[i]*(this.pa?.current?.46:1),t,.17)
+      gain.gain.setTargetAtTime(levels[i]*(this.pa?.current?.29:1),t,.13)
     })
     this.motor!.frequency.setTargetAtTime(54+motion*172+Math.sin(t*2)*.85,t,.08)
     this.motorGain!.gain.setTargetAtTime(env*(this.pa?.current?.017:.035),t,.17)
     if(velocity>6&&t>this.nextJoint&&volume>.04){
-      this.hiss(493,.091,.239*env)
-      this.hiss(297,.131,.238*env,.084)
-      this.pulse(143,.111,.048*env)
+      const rolling=env*(this.pa?.current?.37:1)
+      this.hiss(493,.091,.239*rolling)
+      this.hiss(297,.131,.238*rolling,.084)
+      this.pulse(143,.111,.048*rolling)
       this.nextJoint=t+clamp(28/velocity,.19,1.777)
     }
     if(this.lastStrike!==w.lightning){
@@ -315,12 +258,13 @@ export class Soundscape {
     }
     this.crossing=crossing
     if(this.observed!==tr.id){
-      this.observed=tr.id;this.lastArrival=tr.stops;this.lastApproach=''
+      this.observed=tr.id;this.lastArrival=tr.stops;this.pa?.stopDoors()
     }
     if(this.lastArrival!==tr.stops){
-      if(volume>.23){
-        this.hiss(2643,1.68,.167*quiet*volume)
-        if(w.odd||!inside&&!this.channel)this.bell(w.odd)
+      if(!mute&&volume>.23){
+        if(tr.calling&&(inside||rig.mode==='follow')&&/SNCF|TER Fluo/.test(tr.line.operator))void this.pa?.frenchDoors()
+        else this.hiss(2643,1.68,(this.pa?.current?.083:.167)*quiet*volume)
+        if(w.odd||!inside&&!this.planner.active)this.bell(w.odd)
       }
       this.lastArrival=tr.stops
     }
@@ -338,8 +282,7 @@ export class Soundscape {
         }
       }
     }
-    this.announce(t,mute)
-    if(t>this.nextHorn&&tr.departed&&tr.pos>72&&tr.pos<136&&volume>.2){
+    if(!mute&&!this.pa?.current&&t>this.nextHorn&&tr.departed&&tr.pos>72&&tr.pos<136&&volume>.2){
       this.horn(.49*volume)
       this.nextHorn=t+59
     }

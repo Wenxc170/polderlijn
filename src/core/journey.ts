@@ -1,7 +1,8 @@
 import type { Service, Station } from './network.ts'
 import type { Call, Run, Simulation, Train } from './sim.ts'
-import { KM } from './math.ts'
-import { benelux } from '../data/region.ts'
+import { KM, mod } from './math.ts'
+import { almanac, type Entry } from './almanac.ts'
+import { benelux, germany } from '../data/region.ts'
 
 export interface Leg {
   run:Run
@@ -19,7 +20,89 @@ export type Journey={
 
 type Label={time:number,leg?:Leg,previous?:Label}
 export const interchange=(st:Station)=>st.rank===3?180:st.rank>=2?120:75
-export const horizonHours=benelux?12:9
+export const horizonHours=germany?20:benelux?12:9
+
+type Step={time:number,via?:{e:Entry,depart:number,first:number,last:number,previous:Step}}
+// Timetable scan by transfer count. The search uses compact stop visits
+// (including a second visit on a loop), creating a train object only for a
+// selected leg. It can therefore book an evening train before it has left
+// the depot. A live train's signal delay takes precedence over the book.
+function scheduled(sim:Simulation,source:Station,dest:Station,minimum:number){
+  const day=sim.day!,book=almanac(sim.net)
+  const horizon=horizonHours*3600,plans:Journey[]=[]
+  if(source===dest)return plans
+  const now=sim.weather.clock
+  const reached=new Map<Station,Step>([[source,{time:minimum}]])
+  let changes=new Map(reached)
+  let best=horizon
+  const departure=new Float64Array(book.entries.length)
+  departure.fill(NaN)
+  const firstTaken=new Uint16Array(book.entries.length)
+  const active=new Map<Entry,Run>()
+  const liveCall=(e:Entry,t:Train,i:number)=>{
+    let r=active.get(e)
+    if(!r){
+      r=sim.forecast(t).next().value
+      if(!r)return
+      active.set(e,r)
+    }
+    return r.schedule[r.schedule.length-e.calls.length+i]
+  }
+  for(let round=0;round<11&&changes.size;round++){
+    const next=new Map<Station,Step>()
+    firstTaken.fill(256)
+    const old=best
+    for(const [st,previous] of changes){
+      const ready=previous.time+(previous.via?interchange(st)+Math.min(135,previous.time*.021):0)
+      if(ready>=best)continue
+      for(const key of book.visits(st)){
+        const id=key>>8,i=key&255
+        if(firstTaken[id]<=i)continue
+        const e=book.entries[id],seq=e.calls
+        if(i+1===seq.length||seq[i].rule===1)continue
+        let start=departure[id]
+        const live=day.active.get(e)
+        if(Number.isNaN(start)){
+          start=live?live.clock!.available-sim.elapsed:e.weekend?Infinity:mod(e.reference[1]*60-now,86400)
+          departure[id]=start
+        }
+        if(start>=best||live?.hold||live?.finished)continue
+        const base=start-seq[0].d*60
+        const d=live?liveCall(e,live,i)?.depart:base+seq[i].d*60
+        if(d===undefined||d<ready||d>=best)continue
+        firstTaken[id]=i
+        for(let j=i+1;j<seq.length;j++){
+          const q=seq[j]
+          const time=live?liveCall(e,live,j)?.arrive??Infinity:base+q.a*60
+          if(time>=best)break
+          if(q.rule===2||time>=(reached.get(q.st)?.time??Infinity))continue
+          const step={time,via:{e,depart:sim.elapsed+start,first:i,last:j,previous}}
+          reached.set(q.st,step);next.set(q.st,step)
+          if(q.st===dest)best=time
+        }
+      }
+    }
+    if(best<old){
+      const legs:Leg[]=[]
+      let point:Step=reached.get(dest)!,km=0
+      while(point.via){
+        const {e,depart,first,last,previous}=point.via
+        const t=day.reserve(e,depart)
+        const run=active.get(e)||sim.forecast(t).next().value
+        if(!run)break
+        const offset=run.schedule.length-e.calls.length
+        const from=run.schedule[offset+first],to=run.schedule[offset+last]
+        if(!from||!to)break
+        legs.unshift({run,from,to})
+        km+=(t.line.offset[to.index]-t.line.offset[from.index])/KM
+        point=previous
+      }
+      if(!point.via&&legs.length)plans.unshift({legs,km,arrival:legs.at(-1)!.to.arrive,elapsed:sim.elapsed,clock:now})
+    }
+    changes=next
+  }
+  return plans
+}
 
 type IndexedRun=Run&{_order:number,_round:number}
 
@@ -27,6 +110,7 @@ type IndexedRun=Run&{_order:number,_round:number}
 // forecasting trains lazily within the current upper bound. The first boardable
 // call on a run is enough. Retain the exact Pareto frontier for transfers and arrival time.
 export function journeys(sim:Simulation,source:Station,dest:Station,minimum=0){
+  if(sim.day)return scheduled(sim,source,dest,minimum)
   const plans:Journey[]=[]
   if(source===dest)return plans
   const horizon=horizonHours*3600
@@ -148,7 +232,7 @@ export type Change='board'|'transfer'|'finish'|'miss'|'cancel'
 
 export function missed(leg:Leg){
   const {run,from}=leg,t=run.train
-  return t.hold||t.hidden||!t.calls(from.index,run.dir)||t.trips>run.trip||t.trips===run.trip&&(
+  return t.hold||t.hidden&&!t.clock?.waiting||!t.calls(from.index,run.dir)||t.trips>run.trip||t.trips===run.trip&&(
     t.dir!==run.dir||(t.index-from.index)*t.dir>0||t.index===from.index&&t.departed
   )
 }
@@ -160,7 +244,7 @@ export class Passenger {
   plan?:Journey
   index=0
   boarded=false
-  waitingSince=0
+  private readyAt=0
   transfers=0
   km=0
   report?:(event:Change,st:Station)=>void
@@ -172,7 +256,7 @@ export class Passenger {
     this.plan=plan
     this.index=this.transfers=this.km=0
     this.boarded=false
-    this.waitingSince=this.sim.elapsed
+    this.readyAt=this.sim.elapsed
     this.check()
   }
   stop(){
@@ -187,7 +271,7 @@ export class Passenger {
       return
     }
     this.plan=plan;this.index=0;this.boarded=false
-    this.waitingSince=this.sim.elapsed
+    this.readyAt=this.sim.elapsed+interchange(st)
     this.report?.('miss',st)
   }
   check(){
@@ -196,6 +280,9 @@ export class Passenger {
     const {run,from,to}=leg,t=run.train
     if(!this.boarded){
       if(missed(leg)){this.reroute(from.st);return}
+      // Apply the same transfer time as the planner, measured from the
+      // actual arrival. A late connection may leave before we reach it.
+      if(t.hidden||this.sim.elapsed+1e-6<this.readyAt)return
       // An S10 train calls at Jette twice in a single diagram. Bind the
       // ticket to a visit, not just the station or the physical trainset.
       if(t.trips===run.trip&&t.dir===run.dir&&t.index===from.index&&t.calling){
@@ -215,7 +302,7 @@ export class Passenger {
         this.report?.('finish',to.st)
       }else{
         this.transfers++
-        this.waitingSince=this.sim.elapsed
+        this.readyAt=this.sim.elapsed+interchange(to.st)
         if(missed(this.leg))this.reroute(to.st)
         else this.report?.('transfer',to.st)
       }

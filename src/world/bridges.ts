@@ -1,11 +1,14 @@
 import * as T from 'three'
 import { Batch, type Pt } from './kit.ts'
 import { Rng, clamp, mod, smooth, type Pose } from '../core/math.ts'
-import type { Link } from '../core/network.ts'
+import type { Link,Network } from '../core/network.ts'
+import { clearSide,fouls,railExtent } from '../core/gauge.ts'
 import type { Geography } from './geography.ts'
 import type { Simulation } from '../core/sim.ts'
 import { sailboat } from './coastal.ts'
 import { boat } from './props.ts'
+import { hohenzollern } from './hohenzollern.ts'
+import { koelnerUfer } from './koeln.ts'
 
 const cream=0xebe6cf, iron=0x344e56, teal=0x26706d, pale=0x85aaa7, rail=0x689599
 const caisson=0xa99f86, red=0xcf4727
@@ -29,17 +32,36 @@ function pier(b:Batch,p:Pose,w:number,wide=false){
 }
 
 // Each arch follows the actual curved centreline and keeps both live wires clear.
-function fixedSpan(b:Batch,e:Link,l:number,r:number,w:number){
+function fixedSpan(b:Batch,e:Link,l:number,r:number,w:number,net:Network){
   const n=Math.max(10,Math.ceil((r-l)/4.53))
   const h=clamp((r-l)*.226,10.2,22.8)
   const deep=e.code==='NML–NM'||e.id%3===0
   const dark=deep?0x2a5e61:0x415e74,light=deep?0x50928a:0x91aabc
   const node=(i:number)=>e.point(l+(r-l)*i/n)
   const level=(i:number)=>2.1+h*4*(i/n)*(1-i/n)
+  // A truss is a single load-bearing structure. A missing side must not
+  // leave a row of crossbeams hanging above a junction. At shared decks
+  // or under another viaduct use a shallow plate girder below rail level.
+  const arch=r-l>=39&&Array.from({length:n},(_,i)=>i).every(i=>{
+    const p=node(i),q=node(i+1),high=Math.max(level(i),level(i+1))+.63
+    if(![-1,1].every(k=>clearSide(net,e,l+(r-l)*i/n,p,q,(w+1)*k,1.42,high,-1.04)))return false
+    if(high>7.2)for(let d=-w;d<=w;d+=2.46){
+      const [x,y,z]=along(p,d)
+      if(fouls(net,x,y,z,1.28,high,7.17))return false
+    }
+    return true
+  })
   for(let i=0;i<n;i++){
     const p=node(i),q=node(i+1),a=level(i),c=level(i+1)
     for(const sign of [-1,1]){
       const z=w*sign,u=(w+1.23)*sign
+      if(!arch){
+        if(!clearSide(net,e,l+(r-l)*i/n,p,q,z,.48,.18,-1.52))continue
+        b.beam(along(p,z,-.74),along(q,z,-.74),1.47,dark,.53)
+        for(const y of [-1.42,-.08])b.beam(along(p,z,y),along(q,z,y),.14,light,.85)
+        b.beam(along(p,z+sign*.29,-.08),along(p,z+sign*.29,-1.43),.16,iron,.28)
+        continue
+      }
       b.beam(along(p,z,-.43),along(q,z,-.43),1.17,dark,.64)
       b.beam(along(p,z,.137),along(q,z,.137),.122,pale,.76)
       b.beam(along(p,z,a),along(q,z,c),.77,dark,.68)
@@ -59,6 +81,7 @@ function fixedSpan(b:Batch,e:Link,l:number,r:number,w:number){
         b.box(0,4.27,u,.65,.285,.411,cream,1.23)
       })
     }
+    if(!arch)continue
     if(a>8.34)b.beam(along(p,w,a-.13),along(p,-w,a-.13),.41,dark,.46)
     if(a>8.34&&c>8.34){
       b.beam(along(p,w,a-.13),along(q,-w,c-.13),.19,light)
@@ -135,14 +158,14 @@ function machinery(b:Batch,e:Link,mid:number,w:number,root:T.Group){
   }
 }
 
-function fairway(p:Pose,g:Geography){
+export function fairway(p:Pose,g:Geography,beam=5):{angle:number,a:number,b:number,score:number}{
   let best={angle:0,a:0,b:0,score:-1}
   for(let step=-14;step<=14;step++){
     const angle=Math.atan2(p.dz,p.dx)+Math.PI/2+step*.072
     const x=Math.cos(angle),z=Math.sin(angle)
     const reach=(sign:number)=>{
       for(let i=0;i<=354;i+=3){
-        for(const side of [-5,0,5]){
+        for(const side of [-beam,0,beam]){
           if(g.dry(p.x+sign*i*x-side*z,p.z+sign*i*z+side*x))return Math.max(0,i-4)
         }
       }
@@ -152,6 +175,7 @@ function fairway(p:Pose,g:Geography){
     const score=Math.min(a,b)*1.4+a+b-Math.abs(step)*2.1
     if(score>best.score)best={angle,a,b,score}
   }
+  if(beam===5&&best.a+best.b<56)return fairway(p,g,2.35)
   return best
 }
 
@@ -188,7 +212,7 @@ function shipping(root:T.Group,p:Pose,g:Geography,lift:boolean,id:number){
     const full=a+b
     if(full<35){freighter.visible=false;if(yacht)yacht.visible=false;return}
     const dir=id%2===0?1:-1
-    const phase=mod(sim.elapsed*(long?.92:1.14)+a+(id%4===0?-26:33),full)-a
+    const phase=mod(sim.sceneTime*(long?.92:1.14)+a+(id%4===0?-26:33),full)-a
     const dist=dir===1?phase:b-a-phase
     const len=long?clamp(full/382,.49,.88):.796
     const scale=smooth(0,len*(long?40:14),Math.min(dist+a,b-dist))
@@ -210,11 +234,19 @@ export function liftHeight(sim:Simulation,e:Link){
   return 12.33*Math.min(smooth(0,17,sim.elapsed-event.openedAt),smooth(0,17,event.end-sim.elapsed))
 }
 
-export function crossing(root:T.Group,b:Batch,e:Link,span:[number,number],g:Geography):RiverMotion {
-  const [a,c]=span,mid=(a+c)/2,w=e.mode==='single'?3.04:4.91
+export function crossing(root:T.Group,b:Batch,e:Link,span:[number,number],g:Geography,net:Network):RiverMotion {
+  const [a,c]=span,mid=(a+c)/2
+  const w=Math.max(e.mode==='single'?3.04:4.91,railExtent(e,a)+2.57,railExtent(e,c)+2.57)
   const lifting=span===e.liftSpan
   const p=e.point(mid)
   const r=new Rng('water-'+e.id+'-'+Math.round(mid))
+  if(e.hohenzollern){
+    hohenzollern(b,e,a,c)
+    if(e.floorA.rhinePair)return ()=>{}
+    const alongRhine=shipping(root,p,g,false,e.id)
+    const riverfront=koelnerUfer(root,e)
+    return sim=>{alongRhine(sim,-1);riverfront(sim.sceneTime)}
+  }
   const boatMove=shipping(root,p,g,lifting,e.id)
   if(e.closed)worksite(b,e,a,c)
   const run= lifting ? machinery(b,e,mid,w,root) : undefined
@@ -225,8 +257,16 @@ export function crossing(root:T.Group,b:Batch,e:Link,span:[number,number],g:Geog
     const sections=count%2?count:step>43?count+1:1
     for(let j=0;j<=sections;j++){
       const start=a+(c-a)*j/sections
-      pier(b,e.point(start),w,true)
-      if(j<sections)fixedSpan(b,e,start,start+(c-a)/sections,w)
+      const q=e.point(start)
+      // Test the whole cap, including both columns. Ignore this deck,
+      // whose rail centre is above the top of the pier.
+      let free=true
+      for(let z=-w-1;z<=w+1;z+=1.6){
+        const [x,y,v]=along(q,z)
+        if(fouls(net,x,y,v,2.61,-1.05,-y-1.3)){free=false;break}
+      }
+      if(free)pier(b,q,w,true)
+      if(j<sections)fixedSpan(b,e,start,start+(c-a)/sections,w,net)
     }
   }else{
     for(const side of [-1,1]){
@@ -260,7 +300,7 @@ export function crossing(root:T.Group,b:Batch,e:Link,span:[number,number],g:Geog
   return sim=>{
     const event=sim.faultFor.get(e)
     const t=event?.openedAt===undefined?-1:sim.elapsed-event.openedAt
-    if(run)run(liftHeight(sim,e),t>=0,sim.elapsed)
+    if(run)run(liftHeight(sim,e),t>=0,sim.sceneTime)
     boatMove(sim,t)
   }
 }

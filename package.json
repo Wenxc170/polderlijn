@@ -1,19 +1,21 @@
 {
   "name": "polderlijn",
   "private": true,
-  "description": "Polderlijn · 荷兰和比利时、卢森堡的微缩铁路",
+  "description": "欧洲铁路模拟（Polderlijn）· 7,505 站三维微缩铁路运行与调度沙盘",
   "type": "module",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build && node tools/offline.mjs",
     "release": "pnpm build && node tools/release.mjs",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node tools/test.mjs",
-    "test:all": "node tools/test.mjs --nl && node tools/test.mjs",
+    "test": "node tools/test.mjs --benelux && node tools/europe-tests.mjs",
+    "test:all": "node tools/test.mjs --nl && pnpm test",
+    "test:europe": "node tools/europe-tests.mjs",
     "journeys": "node tools/journeys.mjs",
-    "audit": "node tools/audit.mjs 24 --events --strict",
+    "audit": "node tools/de/pulse.mjs 180 7",
+    "audit:benelux": "node tools/audit.mjs 24 --events --strict --benelux",
     "review": "node tools/review.mjs"
   },
   "dependencies": {

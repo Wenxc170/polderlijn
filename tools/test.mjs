@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {Network,lane,loop} from '../src/core/network.ts'
 import {Simulation,Train,incidents} from '../src/core/sim.ts'
+import {departures} from '../src/core/departures.ts'
 import {clock,dist,HHMMSS,terrain} from '../src/core/math.ts'
 import {Weather,climates} from '../src/core/weather.ts'
 import {Quality} from '../src/core/quality.ts'
@@ -117,7 +118,7 @@ test('national topology and service coverage',()=>{
 })
 test('continuous geometry, direction, entry and exit alignment',()=>{
   for(const e of net.links){
-    for(const p of e.pts)assert([p.x,p.y,p.z,p.grade,p.dx,p.dz].every(Number.isFinite))
+    for(const p of e.points())assert([p.x,p.y,p.z,p.grade,p.dx,p.dz].every(Number.isFinite))
     for(const from of [e.a,e.b]){
       const dest=e.other(from)
       for(const a of from.lanes)for(const b of dest.lanes){
@@ -135,7 +136,8 @@ test('fleet placement, IDs, board, event stops and night activation',()=>{
   assert.equal(fleet,benelux?633:337)
   assert.equal(sim.trains.length,fleet)
   assert.equal(new Set(sim.trains.map(t=>t.id)).size,fleet)
-  assert.equal(new Set(sim.trains.map(t=>t.model)).size,benelux?Object.keys(stock).length:25)
+  assert.equal(new Set(sim.trains.map(t=>t.model)).size,benelux?37:25)
+  assert(sim.trains.every(t=>stock[t.model]))
   assert(sim.board(s.ASD,9).some(r=>r.train===sim.initial&&r.platform===4))
   for(const st of net.stations)if(!st.special)assert(sim.board(st).length>0,st.name)
   assert.equal(sim.board(s.EHST).length,0)
@@ -196,6 +198,9 @@ test('regional electrification and working to a reverse number',()=>{
   const t=sim.initial
   const row=sim.board(t.to,100).find(r=>r.train===t)
   assert.equal(row.number,t.numberIn(-t.dir))
+  assert.equal(row.dir,-t.dir)
+  const departure=departures(sim,t.to,100).find(d=>d.number===row.number)
+  assert.equal(departure.dir,t.line.links[t.dir>0?t.line.links.length-1:0].port(t.to))
   assert.equal(row.to,t.origin)
   assert(t.number!==row.number)
 })
@@ -588,7 +593,10 @@ test('night trains use timed depot moves, public stopping rules and no phantom r
     if(entry.number!==421)continue
     for(let j=0;j<3550&&!t.hidden;j++)sim.update(2)
     assert(alight&&t.trips===1&&t.hidden)
-    assert(t.occupied.length===0&&!sim.platforms.get(t.from).has(t.platform))
+    // After a depot return the duty can be reset to its origin, and the
+    // vacated platform may already have been reallocated in this step.
+    assert.equal(t.occupied.length,0)
+    for(const bays of sim.platforms.values())for(const owner of bays.values())assert.notEqual(t,owner)
   }
 })
 paTests(test,net)

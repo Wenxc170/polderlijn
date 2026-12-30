@@ -2,40 +2,9 @@ import { Batch, type Pt, labelTexture,placard } from './kit.ts'
 import type { Props } from './props.ts'
 import type { Station } from '../core/network.ts'
 import { TAU } from '../core/math.ts'
+import {delft} from './delft.ts'
 
 const outline=0xece8d9,steel=0x47585e,white=0xf4f4ec,glass=0x356879
-
-function delft(b:Batch,p:Props){
-  // Tilted glass volumes and a blue and white tile border.
-  const blue=0x2c699a
-  b.box(-1,5.81,-30.14,75.45,11.54,16.74,0x385572,.201)
-  for(let j=-14;j<=14;j++){
-    const x=j*2.62
-    for(let k=0;k<5;k++){
-      const z=-21.734+.236*k
-      b.box(x,1.693+k*2.43,z,2.551,2.297,.301,k%2?0x5b899b:0x376278,p.rng.range(.01,.3))
-      b.box(x+1.272,1.73+k*2.43,z+.143,.115,2.454,.118,outline)
-    }
-    b.box(x,12.957,-20.357,2.633,1.53,.223,outline)
-    b.panel(x,12.951,-20.202,1.918,1.313,j%2?blue:0x4387c5)
-    b.ring(x,12.955,-20.136,.54,.29,j%2?0x5d9dda:white,6)
-    b.box(x,6.411,-37.8,2.691,12.674,.293,0x7fa7b6)
-  }
-  b.box(0,13.987,-29.683,77.66,.79,19.442,0xdce7df)
-  for(const j of [-1,0,1]){
-    const x=j*24.53
-    b.beam([x-11.473,14.291,-23.35],[x+10.56,17.095,-23.35],.521,white,11.92)
-    b.box(x+10.621,15.621,-23.359,.594,3.282,12.27,0x527e92)
-  }
-  const panel=labelTexture(512,128,g=>{
-    g.fillStyle='#20588f';g.fillRect(0,0,512,128)
-    g.fillStyle='#faf9ee';g.font='bold 81px Arial'
-    g.textAlign='center';g.fillText('Delft',256,87)
-  })
-  placard(p.root,panel,0,6.55,-20.601,12.845,3.18)
-  b.box(0,4.661,-20.259,18.9,.352,3.28,outline)
-  for(let j=-3;j<=3;j++)b.box(j*2.458,2.461,-20.979,2.341,4.532,.092,j===0?0x2e414f:0x6097a6,.457)
-}
 
 // Geometric cubic houses, balanced on corner pylons.
 function cubeHouse(){

@@ -3,7 +3,9 @@ import plates from '../data/platforms.json' with {type:'json'}
 import gateways from '../data/gateways.json' with {type:'json'}
 import type { Network, Station } from './network.ts'
 import type { Train } from './sim.ts'
-import { benelux } from '../data/region.ts'
+import { benelux, de } from '../data/region.ts'
+import { addGermany, type Alignment } from './germanBook.ts'
+import { clock } from './math.ts'
 
 // Index once per network. A whole series can share a single
 // offset table, even when different journeys use the same train number.
@@ -12,6 +14,7 @@ export interface Entry {
   before:External[]
   after:External[]
   alias?:number
+  listedAs?:Entry
   source:string
   op:string
   kind:string
@@ -23,6 +26,9 @@ export interface Entry {
   tracks:string[]
   group:string
   reference:number[]
+  lineName?:string
+  date?:string
+  alignment?:Alignment
 }
 export type External={name:string,a:number,d:number}
 type Journey=[string,string,number[][],number[][]]
@@ -33,6 +39,7 @@ export const origin=(e:Entry)=>e.before[0]?.name||e.calls[0].st.name
 export const destination=(e:Entry)=>e.after.at(-1)?.name||e.calls.at(-1)!.st.name
 export const international=(e:Entry)=>!!(e.before.length||e.after.length||e.calls.some(c=>c.st.country!==e.calls[0].st.country))
 export function brand(e:Entry){
+  if(e.lineName&&/^(S|MEX|RE|RB|RT|RS|C|A)\d/.test(e.lineName))return e.lineName
   switch(e.kind){
     case 'EC':return 'EuroCity'
     case 'ECD':return 'Eurocity Direct'
@@ -43,6 +50,14 @@ export function brand(e:Entry){
     case 'ES':return 'European Sleeper'
     default:return e.op.match(/(?:RE|RB)\d+/)?.[0]||e.kind
   }
+}
+export function publicNumber(e:Entry){
+  if(e.number>0&&e.lineName&&/^[SC]\d/.test(e.lineName))return e.lineName+' '+e.number
+  if(e.number>0)return e.kind+' '+e.number
+  // An advertised line is not a train number. In particular, "ICE 41"
+  // as a line denotes a corridor, not necessarily the working ICE 41.
+  const label=(e.lineName||e.kind).replace(/^(ICE|IC|EC|TGV|FLX)\s*(\d+)$/,'$1 $2线')
+  return label+' · '+clock(e.reference[1]*60)
 }
 const external=([i,a,d]:number[]):External=>({name:gateways.names[i],a,d})
 export type Reading={st:Station,a:number,d:number,rule:number}
@@ -57,6 +72,34 @@ export function almanac(net:Network){
   if(!out){out=new Almanac(net);book.set(net,out)}
   return out
 }
+// Several operators publish one physical service under two train numbers.
+// Collapse only identical in-model calls with compatible platform data and
+// the same through journey. Keep distinct TGV wings beyond Lille.
+function jointServices(raw:Entry[]){
+  const buckets=new Map<string,Entry[]>(),rows:Entry[]=[]
+  const score=(e:Entry)=>(e.number>0?8:0)+(e.number<10000?2:0)+(e.tracks.some(Boolean)?4:0)+(e.kind==='IC'?1:0)
+  for(const e of raw){
+    const key=[e.source,e.start,e.calls[0].st.code,e.calls.length,e.reference.at(-1),e.date].join('/')
+    let list=buckets.get(key)
+    if(!list){list=[];buckets.set(key,list)}
+    const prev=list.find(other=>!other.listedAs&&other.weekend===e.weekend&&
+      e.calls.every((p,i)=>{
+        const a=other.calls[i]
+        return p.st===a.st&&p.d===a.d&&p.rule===a.rule&&Math.abs(p.a-a.a)<=1&&
+          (!e.tracks[i]||!other.tracks[i]||other.tracks[i]===e.tracks[i])
+      })&&JSON.stringify(e.before)===JSON.stringify(other.before)&&JSON.stringify(e.after)===JSON.stringify(other.after))
+    if(!prev){
+      e.id=rows.length;rows.push(e);list.push(e)
+    }else{
+      const main=score(e)>score(prev)?e:prev
+      main.id=prev.id
+      main.listedAs=main===e?prev:e
+      main.listedAs.id=main.id
+      list[list.indexOf(prev)]=rows[main.id]=main
+    }
+  }
+  return rows
+}
 
 class Almanac {
   entries:Entry[]=[]
@@ -64,7 +107,7 @@ class Almanac {
   groups=new Map<string,Entry[]>()
   private tables=new WeakMap<Station,StopEntry[]>()
   private indexedStations=false
-  private stationBuckets=new Map<Station,StopEntry[]>()
+  private stationBuckets=new Map<Station,number[]>()
   constructor(net:Network){
     const codes=encoded.stops.split(' '),stops=codes.map(k=>net.byCode[k])
     for(const [idx,run] of encoded.runs.entries()){
@@ -107,34 +150,56 @@ class Almanac {
         }
         const item={id:this.entries.length,op,kind,number,weekend:source==='WE',start,calls,hasRules:calls.some(c=>c.rule!==0),group,reference,tracks,
           before,after,source,alias:aliases[key]}
-        if(!this.groups.has(group))this.groups.set(group,[])
-        this.groups.get(group)!.push(item)
         this.entries.push(item)
-        for(const code of [number,item.alias])if(code){
-          if(!this.index.has(code))this.index.set(code,[])
-          this.index.get(code)!.push(item)
+      }
+    }
+    if(de){
+      addGermany(net,de.times,this.entries)
+      this.entries=jointServices(this.entries)
+      // A series at Antwerpen-Centraal can terminate on two different
+      // decks. Only level -2 has a northern exit into the railway tunnel.
+      const antwerp=net.byCode.BFN
+      for(const item of this.entries){
+        const i=item.calls.findIndex(c=>c.st===antwerp)
+        if(i<0)continue
+        const north=i>0&&i+1<item.calls.length||item.calls.some(c=>c.st.code==='BNDK'||c.st.code==='BLB'||c.st.country==='NL')
+        const road=parseInt(item.tracks[i])
+        item.group+='.ant'+(north||road>=21?2:road>=11?1:0)
+      }
+    }
+    for(const item of this.entries){
+      if(!this.groups.has(item.group))this.groups.set(item.group,[])
+      this.groups.get(item.group)!.push(item)
+      for(const code of new Set([item.number,item.alias,item.listedAs?.number,item.listedAs?.alias]))if(code&&code>0){
+        if(!this.index.has(code))this.index.set(code,[])
+        this.index.get(code)!.push(item)
+      }
+    }
+  }
+  visits(st:Station){
+    if(!this.indexedStations){
+      this.indexedStations=true
+      for(const entry of this.entries){
+        const seq=entry.calls
+        if(seq.length>256)throw Error('Too many visits for '+entry.id)
+        for(let i=0;i<seq.length;i++){
+          const stop=seq[i].st
+          let list=this.stationBuckets.get(stop)
+          if(!list){list=[];this.stationBuckets.set(stop,list)}
+          list.push(entry.id*256+i)
         }
       }
     }
+    return this.stationBuckets.get(st.main)||[]
   }
   at(st:Station){
     let board=this.tables.get(st)
     if(!board){
-      if(!this.indexedStations){
-        this.indexedStations=true
-        for(const entry of this.entries){
-          const seq=entry.calls,last=seq.length-1,noAfter=!entry.after.length
-          for(let i=0;i<=last;i++){
-            const stop=seq[i].st
-            let list=this.stationBuckets.get(stop)
-            if(!list){list=[];this.stationBuckets.set(stop,list)}
-            list.push({entry,i,time:entry.start+(i===last&&noAfter?seq[i].a:seq[i].d)})
-          }
-        }
-      }
-      board=this.stationBuckets.get(st)||[]
+      board=this.visits(st).map(k=>{
+        const entry=this.entries[k>>8],i=k&255,seq=entry.calls
+        return {entry,i,time:entry.start+(i===seq.length-1&&!entry.after.length?seq[i].a:seq[i].d)}
+      })
       board.sort((a,b)=>a.time-b.time||a.entry.number-b.entry.number)
-      this.stationBuckets.delete(st)
       this.tables.set(st,board)
     }
     return board
@@ -146,14 +211,18 @@ class Almanac {
     if(num>0)return this.index.get(num)||[]
     if(!/\d$/.test(q))return []
     // Prefixes such as RE13, S43 and RB64 contain digits themselves.
-    return this.entries.filter(e=>[e.number,e.alias].some(v=>{
-      if(!v||!q.endsWith(''+v))return false
+    const matches=(e:Entry)=>[e.number,e.alias].some(v=>{
+      if(!v||v<0||!q.endsWith(''+v))return false
       const p=q.slice(0,-String(v).length)
       return !!p&&(p===e.kind||p===norm(brand(e))||norm(e.op).includes(p)||
         p==='ER'&&e.kind==='EST'||p==='DBICE'&&e.kind==='ICE'||p==='SNCFTGV'&&e.kind==='TGV')
-    }))
+    })
+    const matched=this.entries.filter(e=>matches(e)||e.listedAs&&matches(e.listedAs))
+    if(matched.length)return matched
+    return this.entries.filter(e=>e.lineName&&norm(e.lineName)===q||e.listedAs?.lineName&&norm(e.listedAs.lineName)===q)
   }
   match(t:Train,dir=t.dir){
+    if(t.clock)return t.duties[dir>0?0:1]
     const times=t.profile(dir)
     if(!times)return
     return this.index.get(times[0])?.find(e=>{

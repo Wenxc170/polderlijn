@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Grid, deg, mix, smooth, terrain, type Pose, type XZ } from '../core/math.ts'
 import type { Network, Link } from '../core/network.ts'
 import atlas from '../data/roads.json' with {type:'json'}
+import {german} from '../data/region.ts'
 import { Batch, canStreamBuild, labelTexture, placard, recordStreamBuild, release, type Pt } from './kit.ts'
 import {roadAt,type RoadNode,type RoadRun} from './roadPlan.ts'
 import type {Geography} from './geography.ts'
@@ -61,6 +62,18 @@ function board(parent:T.Group,b:Batch,p:Pose,r:Viaduct,dir:number){
   })
   const route=r.route
   const texture=labelTexture(384,128,g=>{
+    if(r.link.a.country==='DE'){
+      const freeway=route.startsWith('A')
+      g.fillStyle=freeway?'#00519b':'#ffc928';g.fillRect(0,0,384,128)
+      g.strokeStyle=g.fillStyle=freeway?'#fff':'#141925'
+      g.lineWidth=4;g.strokeRect(4,4,376,120)
+      g.beginPath()
+      g.moveTo(106,27);g.lineTo(192,14);g.lineTo(278,27);g.lineTo(278,101)
+      g.lineTo(192,114);g.lineTo(106,101);g.closePath();g.stroke()
+      g.font='bold 73px Arial';g.textAlign='center';g.fillText(route.slice(1),192,89,151)
+      g.font='bold 85px Arial';g.fillText('↑',54,93);g.fillText('↑',328,93)
+      return
+    }
     g.fillStyle='#135399';g.fillRect(0,0,384,128)
     g.strokeStyle='#f5f3e8';g.lineWidth=4;g.strokeRect(5,5,374,118)
     g.fillStyle=route.startsWith('A')?'#c22c32':route.startsWith('N')?'#ffd644':'#138259'
@@ -160,12 +173,13 @@ export class Highways {
     registries.set(net,this)
     let id=0
     for(const e of net.links){
-      for(const [chain,bearing,name] of sites[e.code]||[]){
+      const candidates=sites[e.code]??german?.motor?.[e.code]?.map(([d,angle,route])=>[e.length*d/1e5,angle,route])??[]
+      for(const [chain,bearing,name] of candidates){
         const at=+chain,p=e.point(at),angle=deg(+bearing),dx=Math.cos(angle),dz=Math.sin(angle)
         if(e.isUnderground(at)||e.bridges.some(([a,b])=>a-95<at&&b+95>at))continue
         const route=String(name).split(' ')
         const label=e.a.country==='NL'?route.find(s=>s[0]==='A')||route[0]:route[0]
-        const wide=!!label&&!label.startsWith('N'),width=wide?8.88:5.42
+        const wide=!!label&&!label.startsWith('N')&& !/^B\d/.test(label),width=wide?8.88:5.42
         const deck=Math.max(...[-21,0,21].map(d=>e.point(at+d).y))+9.99
         const approach=(dir:number)=>{
           for(let s=0;s<=704;s+=8){

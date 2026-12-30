@@ -1,4 +1,4 @@
-import { clamp, mix, mod, Rng, smooth } from './math.ts'
+import { clamp, KM, mix, mod, Rng, smooth } from './math.ts'
 
 export const climates = {
   sun:   {name:'晴朗',en:'Zonnig', speed:1, cloud:0, rain:0, fog:0, wind:.2, snow:0,temp:19},
@@ -11,7 +11,9 @@ export const climates = {
 }
 export type Climate=keyof typeof climates
 export const modes=Object.keys(climates) as Climate[]
-export const secondsPerTick=3
+// One route kilometre occupies KM model metres. Run the timetable and
+// interlocking together so 70 km/h looks like 19.44 m/s beside a road.
+export const secondsPerTick=1000/KM
 export class Weather {
   clock = 9*3600+2*60+12
   mode: Climate='sun'
@@ -77,9 +79,10 @@ export class Weather {
       this.mode=this.rng.pick(modes.filter(m=>m!==this.mode))
       this.due+=this.rng.range(1200,3600)
     }
-    this.blend(clamp(1-Math.exp(-dt*.47)))
-    this.flash*=Math.exp(-dt*4.1)
-    if(this.mode==='storm' && (this.strikeIn-=Math.min(dt,.18))<=0) {
+    const sky=dt/secondsPerTick
+    this.blend(clamp(1-Math.exp(-sky*.47)))
+    this.flash*=Math.exp(-sky*4.1)
+    if(this.mode==='storm' && (this.strikeIn-=Math.min(sky,.18))<=0) {
       this.lightning++
       this.flash=1;this.strikeIn=this.flashes.chance(.28)?.48:this.flashes.range(12,36)
     }

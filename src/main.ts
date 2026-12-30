@@ -26,7 +26,7 @@ const error=(e:unknown)=>{
 class Game {
   world=new World(document.querySelector('#world')!)
   hud=new Hud(this.world)
-  markers=new Markers(this.world)
+  markers=new Markers(this.world,this.hud)
   interior=new Interior()
   panels=new Panels(this.world,this.hud,this.markers)
   horn=new CabHorn(this.panels)
@@ -34,7 +34,9 @@ class Game {
   control=new StationControl(this.panels)
   keys=new Set<string>()
   pointers=new Map<number,{x:number,y:number}>()
+  private pendingHover?:PointerEvent
   lastTime=0
+  private timeDue=0
   resume=1
   drag=false
   ready=false
@@ -42,28 +44,36 @@ class Game {
   constructor(){
     const {sim,camera:rig,canvas}=this.world
     sim.onNotice=(s,i)=>this.hud.notice(s,!!i)
+    sim.onRebase=train=>{
+      this.panels.desk.stop()
+      this.panels.paper.waiting=undefined
+      this.markers.hover=null
+      if(this.world.map.train)this.world.map.open('',rig)
+      rig.train=train
+      if(rig.mode!=='free')rig.view(rig.mode,train,true)
+    }
     sim.onAlight=t=>{
       if(rig.train!==t)return
       if(rig.mode!=='free'){
-        rig.stand(t.from,t.platform,-t.link.port(t.from))
+        rig.stand(t.floor,t.platform,-t.link.port(t.from))
         this.hud.notice(t.number+' · 已到达 '+t.from.name+'，本次沙盘旅程结束')
         if(this.panels.shown==='train')this.panels.close()
       }
       rig.train=sim.board(t.from,1)[0]?.train||sim.running.find(q=>q!==t)!
     }
     let px=0,py=0,count=0,mode=0
+    const clearHover=()=>{this.pendingHover=undefined;this.markers.hover=null}
     canvas.addEventListener('pointerdown',e=>{
       this.panels.stopTour()
       canvas.setPointerCapture(e.pointerId)
       this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
       this.drag=true;count=0;mode=e.button===2||e.shiftKey?1:0
       px=e.clientX;py=e.clientY
-      this.markers.hover=null
+      clearHover()
     })
     canvas.addEventListener('pointermove',e=>{
       if(!this.drag){
-        this.markers.hover=this.markers.pick(e.clientX,e.clientY)
-        canvas.style.cursor=this.markers.hover?'pointer':'grab'
+        if(e.pointerType!=='touch')this.pendingHover=e
         return
       }
       if(!this.pointers.has(e.pointerId)||this.pointers.size>2)return
@@ -93,7 +103,10 @@ class Game {
         return
       }
       canvas.style.cursor='grab'
-      if(count<5&&e.button===0){
+      // Pointer capture can end over a HUD control even after a short tap.
+      if(count<5&&e.button===0&&document.elementFromPoint(e.clientX,e.clientY)===canvas){
+        const map=this.world.map
+        if(map.active&&map.mode==='speed'&&map.speeds.pick(e.clientX,e.clientY,true))return
         const pick=this.markers.pick(e.clientX,e.clientY)
         if(pick instanceof Station)this.panels.visit(pick)
         else if(pick instanceof Train)this.panels.ride(pick,true)
@@ -106,8 +119,8 @@ class Game {
         }
       }
     })
-    canvas.addEventListener('pointercancel',()=>{this.drag=false;this.pointers.clear()})
-    canvas.addEventListener('mouseleave',()=>this.markers.hover=null)
+    canvas.addEventListener('pointercancel',()=>{this.drag=false;this.pointers.clear();clearHover()})
+    canvas.addEventListener('mouseleave',clearHover)
     canvas.addEventListener('wheel',e=>{
       this.panels.stopTour()
       e.preventDefault()
@@ -149,11 +162,17 @@ class Game {
       }
     })
     window.addEventListener('keyup',e=>this.keys.delete(e.key))
-    window.addEventListener('blur',()=>{this.keys.clear();this.pointers.clear();this.drag=false})
-    window.addEventListener('resize',()=>{this.world.resize();this.markers.resize()})
+    window.addEventListener('blur',()=>{this.keys.clear();this.pointers.clear();this.drag=false;clearHover()})
+    document.addEventListener('visibilitychange',()=>{this.lastTime=this.timeDue=0})
+    window.addEventListener('resize',()=>{clearHover();this.world.resize();this.markers.resize()})
     requestAnimationFrame(this.frame)
   }
   action(a:string){
+    this.pendingHover=undefined
+    this.applyAction(a)
+    this.panels.audio.syncLocation()
+  }
+  private applyAction(a:string){
     const {sim,camera:rig}=this.world,h=this.hud
     if(this.cameraRoll.handle(a)){this.keys.clear();return}
     if(this.control.act(a)){this.keys.clear();return}
@@ -167,7 +186,7 @@ class Game {
     switch(a){
       case 'home':{
         const st=sim.net.byCode.ASD
-        rig.train=sim.initial.hidden?sim.board(st,1)[0]?.train||sim.running[0]:sim.initial
+        rig.train=sim.initial.hidden||sim.initial.from!==st?sim.board(st,1)[0]?.train||sim.running[0]:sim.initial
         rig.toStation(st,false,true);break
       }
       case 'pause':if(h.speed){this.resume=h.speed;h.speed=0}else h.speed=this.resume;break
@@ -185,12 +204,18 @@ class Game {
     h.render()
   }
   frame=(time:number)=>{
-    const dt=this.lastTime?clamp((time-this.lastTime)/1000,0,.125):.016
+    const wall=this.lastTime?Math.max(0,(time-this.lastTime)/1000):0
+    const dt=Math.min(.125,wall)
     this.lastTime=time
     this.horn.check(this.cameraRoll.dialog.open||this.control.open||!this.hud.speed||document.body.classList.contains('clean'))
     if(this.cameraRoll.dialog.open){requestAnimationFrame(this.frame);return}
     const {sim,camera:rig}=this.world
-    let motion=this.cameraRoll.pending?0:dt*this.hud.speed*secondsPerTick
+    // Keep train time tied to the foreground clock. Cap camera smoothing
+    // separately and repay a slow frame in bounded physics steps.
+    const paused=this.cameraRoll.pending||!this.hud.speed||document.hidden
+    this.timeDue=paused?0:this.timeDue+wall*this.hud.speed*secondsPerTick
+    let motion=Math.min(this.timeDue,Math.max(.6,.23*this.hud.speed))
+    this.timeDue-=motion
     this.world.frozen=!motion
     const key=(s:string)=>Number(this.keys.has('Arrow'+s))
     this.panels.tourFrame(dt)
@@ -230,6 +255,15 @@ class Game {
       requestAnimationFrame(this.frame);return
     }
     this.world.update(dt,motion)
+    // Coalesce high-frequency hover only. Drag, pinch and tap stay immediate.
+    if(this.pendingHover){
+      const {clientX:x,clientY:y}=this.pendingHover,{map,canvas}=this.world
+      this.pendingHover=undefined
+      const track=map.active&&map.mode==='speed'&&map.speeds.pick(x,y)
+      this.markers.hover=track?null:this.markers.pick(x,y)
+      const cursor=track||this.markers.hover?'pointer':'grab'
+      if(canvas.style.cursor!==cursor)canvas.style.cursor=cursor
+    }
     this.markers.render()
     if(this.cameraRoll.pending)this.cameraRoll.expose(this.world,this.markers)
     this.interior.update(rig,sim)

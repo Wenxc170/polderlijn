@@ -3,13 +3,15 @@ import {Network} from '../src/core/network.ts'
 import {Simulation} from '../src/core/sim.ts'
 import {journeys,Passenger,interchange,legLinks} from '../src/core/journey.ts'
 import {clock} from '../src/core/math.ts'
-import {benelux} from '../src/data/region.ts'
+import {benelux,germany} from '../src/data/region.ts'
+import {europeanJourneys} from './europe-journeys.mjs'
 
 const n=new Network()
-const seed=Number(process.argv[2])||78
-const examples=process.argv.slice(3).filter(v=>!v.startsWith('--'))
+const examples=process.argv.slice(2).filter(v=>!v.startsWith('--'))
+const seed=/^\d+$/.test(examples[0])?Number(examples.shift()):78
 const codes=examples.length?examples:benelux?['ASD-LUX','BFBCL-ASD','LUX-ASD','BLZS-HLGH','EEM-LRD','LBU-EDN','BFBMZ-FLE','LUX-FTH','ASD-DAH']:['ASD-MT','ASD-HIL','APN-BDG','EEM-EDN','VS-HLGH']
-for(const code of codes){
+if(germany)europeanJourneys(n,seed,examples,process.argv.includes('--full'))
+else for(const code of codes){
   const sim=new Simulation(n),p=new Passenger(sim)
   sim.rng.state=seed;sim.weather.rng.state=seed+79
   const [a,b]=code.split('-').map(c=>n.byCode[c])

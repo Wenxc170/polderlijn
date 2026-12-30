@@ -8,66 +8,34 @@ import { northHall } from './heritage.ts'
 import {monumental,southernHall} from './southHalls.ts'
 import {gatewayHall} from './gateways.ts'
 import {brussels} from './brussels.ts'
+import {capitalRoof} from './capitalStations.ts'
+import {porcelain} from './delft.ts'
+import {germanSheds,railwayHall,berlinTief} from './germanHalls.ts'
+import {berlinPlatform} from './berlin.ts'
+import {bufferFace,stuttgartCanopy} from './stuttgart.ts'
+import {sharedBack,munichTerminal} from './terminalBanks.ts'
+import {munich} from './munich.ts'
+import {kiel,kielBack} from './kiel.ts'
+import {antwerpPlatform,antwerpDeck} from './antwerpen.ts'
+import {amsterdam,amsterdamOpening,amsterdamPlatform} from './amsterdam.ts'
+import {muiderpoort,muiderpoortPlatform} from './muiderpoort.ts'
+import {sloterdijk} from './sloterdijk.ts'
+import {stammstrecke,stammstreckePlatform} from './stammstrecke.ts'
+import {dresden} from './dresden.ts'
+import {nuremberg,nurembergBase,nurembergPlatform} from './nuernbergPlatforms.ts'
+import {prints} from './stationGraphics.ts'
+import {guide} from './platformFurniture.ts'
 import {PlatformBoards} from './platforms.ts'
-import { Station } from '../core/network.ts'
-import { TAU,clock,Rng } from '../core/math.ts'
+import {islands,hallPosition,hallHeight,kioskHeight,namePanels,platformLength,platformWidth,platformSection,longBufferFace} from '../core/fixtures.ts'
+import {bankEdges,edgeRun,germanStation,copingInset} from '../core/stationDesign.ts'
+import {entranceX,localIsland,localSteps,localShelter,platformBlock,copingBand} from './localStations.ts'
+import {carLength} from '../core/sim.ts'
+import { Station, type Network } from '../core/network.ts'
+import { fouls } from '../core/gauge.ts'
+import { TAU,Rng } from '../core/math.ts'
+import { stationPanel } from './signs.ts'
 
 const ink=0x174889,steel=0x53676b,teal=0x22585c,cream=0xf9f4db
-function departureDisplay(p:Props,st:Station,perron:PlatformBoards){
-  const screen=labelTexture(768,222,()=>{})
-  const g=(screen.image as HTMLCanvasElement).getContext('2d')!
-  let prev=''
-  p.updates.push(sim=>{
-    const now=clock(sim.weather.clock), key=now+' '+sim.eventsOpen+' '+sim.issues.length+' '+sim.weather.odd+
-      st.lanes.map(v=>{const t=sim.platforms.get(st)?.get(v);return t?t.number+(sim.tracks.at(st).get(t)?.track||''):''}).join('|')
-    if(prev===key)return
-    prev=key
-    g.fillStyle='#102958'
-    g.fillRect(0,0,768,222)
-    g.fillStyle=st.country==='BE'?'#95d9f3':st.country==='LU'||st.country==='DE'?'#dc2036':st.country==='FR'?'#a21251':'#ffca1a'
-    g.fillRect(0,0,768,45)
-    g.font='bold 32px Arial'
-    g.fillStyle=['LU','DE','FR'].includes(st.country)?'#ffffff':'#102958'
-    g.fillText(st.bilingual?'Départs  ·  Vertrek':st.language==='fr'?'Départs':st.language==='de'?'Abfahrt':'Vertrek',18,34)
-    g.fillText(now,646,34)
-    const rows=sim.board(st,16)
-    perron.draw(st,rows,sim.weather.clock,sim.weather.odd)
-    for(const [i,row] of rows.slice(0,3).entries()){
-      const y=89+56*i
-      const odd=sim.weather.odd&&i===0
-      g.fillStyle=i%2?'#16457f':'#102958'
-      g.fillRect(0,y-43,768,55)
-      g.fillStyle=odd?'#ffd680':'#f6fbff';g.font='bold 39px Arial'
-      g.fillText(odd?'03:17':row.time,16,y)
-      g.fillText(odd?'Perron 0':row.headsign,143,y,502)
-      g.fillRect(660,y-39,92,48)
-      g.fillStyle='#132e66'
-      g.textAlign='center';g.fillText(odd?'0':row.road||'–',706,y,83);g.textAlign='left'
-    }
-    if(!rows.length){
-      g.font='bold 46px Arial'
-      g.fillStyle='#fbfbf4';g.fillText(st.language==='fr'?'Pas de trains':st.language==='de'?'Keine Züge':'Geen treinen',34,147)
-    }
-    screen.needsUpdate=true
-  })
-  return screen
-}
-function namePlate(st:Station){
-  return labelTexture(768,136,g=>{
-    g.fillStyle=st.country==='LU'?'#fcf8ef':st.country==='BE'?'#13558d':st.country==='DE'?'#172e5b':st.country==='FR'?'#2b4066':'#19458f'
-    g.fillRect(0,0,768,136)
-    if(st.country==='LU'){g.fillStyle='#c61a38';g.fillRect(0,119,768,17)}
-    if(st.country==='BE'){g.strokeStyle='#fff';g.lineWidth=4;g.strokeRect(7,7,754,122)}
-    g.fillStyle=st.country==='LU'?'#1b2b48':'#fffdf2';g.font='bold 84px Arial'
-    g.textAlign='center';g.textBaseline='middle'
-    const other=st.country==='DE'||st.country==='FR'
-    g.fillText(st.name,other?432:384,st.country==='LU'?65:75,other?623:718)
-    if(other){
-      g.fillStyle=st.country==='DE'?'#d6283d':'#b21b51';g.fillRect(18,32,103,72)
-      g.fillStyle='#ffffff';g.font='bold 48px Arial';g.fillText(st.country==='DE'?'DB':'SNCF',70,70,86)
-    }
-  })
-}
 function column(b:Batch,x:number,y:number,z:number,h:number,f:number) {
   b.box(x,y+h*.5,z,.215,h,.247,f)
   b.box(x,y+.34,z,.375,.68,.387,0x807974)
@@ -147,117 +115,296 @@ function bikeParking(b:Batch,p:Props,x:number,y:number,z:number,angle:number,n:n
     b.beam([len*.526-.168,2.316,1.633],[len*.526+.171,2.467,1.633],.044,0xffffff)
   })
 }
-function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,texture:T.Texture,screen:T.Texture){
+// A short street island with a windbreak and a pair of curb connections.
+// A shared right of way still needs the full railway clearances.
+function tramShelter(b:Batch,glass:Batch,st:Station,z:number,y:number,outer:boolean){
+  const side=Math.sign(z),trim=st.state==='SN'?0x286994:0xb63430,rail=0x46585d
+  const back=z+side*.375
+  if(!st.tunnel){
+    for(let i=-2;i<=2;i++){
+      b.box(i*2.162,y+1.51,back,.088,3.04,.1,rail)
+      if(i<2){
+        const x=i*2.162+1.081
+        glass.box(x,y+1.44,back,2.06,2.558,.034,0x92b8be)
+        for(const h of [1.025,1.189])b.box(x,y+h,back,2.102,.051,.063,h<1.1?0xe8ebdd:trim)
+      }
+    }
+    b.box(0,y+3.038,z,9.437,.189,2.769,rail)
+    b.box(0,y+3.147,z,9.487,.087,2.815,trim)
+    b.box(0,y+2.902,z-.615*side,7.99,.107,.17,0xfff2ce,-1.12)
+    for(const i of [-1,1])b.beam([i*4.324,y+2.179,back],[i*4.324,y+3.01,z-1.113*side],.085,rail)
+    if(outer)for(const end of [-1,1]){
+      const h=y-st.ground
+      for(let j=0;j<11;j++){
+        const depth=h*(11-j)/11
+        b.box(end*(28.696+j*.351),st.ground+depth*.5,z,.364,depth,2.976,0xb9b7a6)
+      }
+      for(const n of [-1,1]){
+        const v=z+n*1.429
+        for(let j=0;j<=2;j++){
+          const a=j*.5
+          b.cylinder(end*(28.696+a*3.51),y-h*a+.519,v,.046,1.06,rail)
+        }
+        b.beam([end*28.696,y+1.043,v],[end*32.206,st.ground+1.043,v],.083,rail)
+      }
+    }
+  }
+  for(const k of [-1,1]){
+    b.box(k*1.647,y+.444,z-side*.133,2.659,.132,.507,0xa96b3b)
+    for(const i of [-1,1])b.box(k*1.647+i*.955,y+.223,z-side*.133,.107,.432,.368,rail)
+  }
+  const machine=st.state==='SN'?0x245e94:0xca3337
+  b.box(-3.481,y+.966,z,.764,1.932,.541,machine)
+  for(const k of [-1,1]){
+    b.box(-3.481,y+1.354,z+.282*k,.561,.45,.038,0x142d38)
+    b.box(-3.481,y+1.354,z+.307*k,.46,.362,.019,0xaddbde,-.36)
+    b.box(-3.481,y+1,z+.282*k,.51,.078,.052,0xd1d7d4)
+    b.box(-3.481,y+.75,z+.282*k,.49,.144,.044,0x2b3539)
+  }
+}
+
+function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,panel:ReturnType<typeof stationPanel>,screen:T.Texture,net:Network){
   const big=st.lanes.length===4
-  const length=big?89:st.code==='AMFS'||st.code==='ALMB'?81:77
-  const w=big?4.63:4.18
+  const length=platformLength(st)
+  const w=platformWidth(st,z),plan=germanStation(st),profile=platformSection(st)
   const surface=st.y+1.046
   const modern=['RTD','GVC','UT','AH','SHL','LEDN','EHV'].includes(st.code)
-  const wall=st.tunnel?1.144:surface-st.ground
+  const de=st.country==='DE',lu=st.country==='LU',be=st.country==='BE'
+  const {width:signWidth,height:signHeight,texture}=panel
+  const west=st.code==='ASS'&&!!st.main.lower,muid=st.code==='ASDM'&&!!st.main.wing
+  const bespokeAccess=muid||west||st.munichWest||st.code==='DDH'
+  const wall=st.tunnel||st.code==='DBHBF'||st.code==='ASD'||st.code==='BFN'||st.westtak?1.144:surface-st.ground
   const front=z>10
   const outer=!big||Math.abs(z)>10
-  b.box(0,surface-wall*.5-.02,z,length,wall,w,st.canal?0x877667:0x77736d)
-  b.box(0,surface-.082,z,length+.09,.165,w+.094,0xb6b3a2)
+  const nbg=nuremberg(st)
+  const access=nbg||!!plan&&!outer&&length>=40
+  const dutchHall=st.code==='RTD'||st.code==='UT'
+  const lift=dutchHall?9.95:st.main.lower?.annex&&!st.main.tunnel?interchangeX(st.main):Infinity
+  const ber=st.code==='DBHBF',asd=st.code==='ASD',ant=st.code==='BFN'&&!!st.main.lower
+  const stairs=ant||ber&&(st.below||outer)
+  const westTunnel=st.munichWest&&(st.code==='DML'||st.code==='DMP')
+  if(westTunnel)stammstreckePlatform(st,b,surface,z,length,w)
+  else if(muid)muiderpoortPlatform(b,surface,z,length,w)
+  else if(asd)amsterdamPlatform(b,surface,z,length,w,!!st.annex)
+  else if(ant||ber&&outer){
+    // Keep the custom openings for the lifts and escalators. Only the
+    // two end pieces narrow to clear the swept corner of a long ICE.
+    const run=profile?.ends?Math.max(edgeRun(profile,-1,z,1),edgeRun(profile,1,z,1)):0
+    const centre=run?length-2*run-.09:length
+    if(ant)antwerpPlatform(st,b,z,centre,w)
+    else berlinPlatform(st,b,z,centre,w)
+    if(profile?.ends)for(const k of [-1,1]){
+      const x=k*(length-run-.061)*.5,h=ant?1.395:1.144
+      platformBlock(b,profile,x,surface-h*.5-.02,z,run+.061,h,w,ant?0x8a7c6e:0x77736d)
+      platformBlock(b,profile,x,surface-.082,z,run+.061,.165,w,ant?0xb99d87:0xadaeac)
+    }
+  }
+  else if(access)localIsland(b,st,z,surface)
+  else if(profile){
+    platformBlock(b,profile,0,surface-wall*.5-.023,z,length,wall,w,plan?0x82807b:0x77736d)
+    platformBlock(b,profile,0,surface-.082,z,length,.165,w,plan?0xb4b4ae:de?0xadaeac:0xb99d87)
+  }
+  else{
+    b.box(0,surface-wall*.5-.02,z,length,wall,w,st.canal?0x877667:0x77736d)
+    b.box(0,surface-.082,z,length+.09,.165,w+.094,de?0xadaeac:be?0xb99d87:lu?0xb6a798:0xb6b3a2)
+  }
   for(const s of [-1,1]){
     if(outer&&z*s>0){
+      // The facing backs of the expanded terminal banks share a paved island.
+      if(sharedBack(st,z,s)||kielBack(st,z))continue
       // At a street edge the waiting area ends at a railing. Leave the
       // stairs at either end, and a gap to the station building.
       const fence=z+s*(w*.5-.085)
-      b.box(0,surface+.053,fence,length,.132,.207,0xc8c2ad)
+      if(!plan)copingBand(b,profile,surface+.053,fence,s,length,.132,.207,0xc8c2ad)
       if(st.tunnel)continue
-      const end=length/2-1.13,begin=z>0&&big?-28:-end
-      const segments=z>0?[[begin,end]]:[[begin,-4.25],[4.25,end]]
+      const end=length/2-1.13,begin=z>0&&big&&!st.streetStop?-28:-end
+      const gate=plan?entranceX(plan,z):0
+      const segments=munichTerminal(st)?[[-end,16.78],[31.2,end]]:st.code==='DAK'&&st.main.wing?[[-end,-.48]]:nbg||bespokeAccess?[[-end,end]]:plan?[[-end,gate-1.625],[gate+1.625,end]]:z>0?[[begin,end]]:
+        dutchHall&&st.annex&&z< -10?[[begin,-33.6],[-27.6,-4.25],[4.25,end]]:[[begin,-4.25],[4.25,end]]
+      if(plan)localSteps(b,st,plan,z,surface)
       for(const [start,stop] of segments){
+        if(plan&&!plan.ends)b.box((start+stop)*.5,surface+.053,fence,stop-start,.132,.207,0xc8c2ad)
         const bars=Math.ceil((stop-start)/2.15),metal=modern?0x637985:0x315258
-        for(let j=0;j<=bars;j++)b.box(start+(stop-start)*j/bars,surface+.54,fence,.062,1.06,.062,metal)
-        for(const h of [.36,.665,1.05])b.box((start+stop)*.5,surface+h,fence,stop-start+.06,h>1?.076:.042,.068,metal)
+        let open=false
+        for(let j=0;j<bars;j++){
+          const u=start+(stop-start)*j/bars,v=start+(stop-start)*(j+1)/bars
+          const a=fence-s*copingInset(profile,u,z,s),c=fence-s*copingInset(profile,v,z,s)
+          const point=st.local((u+v)/2,(a+c)*.5)
+          if(fouls(net,point.x,surface,point.z,1.27)){open=false;continue}
+          if(!open)b.box(u,surface+.54,a,.062,1.06,.062,metal)
+          b.box(v,surface+.54,c,.062,1.06,.062,metal)
+          if(plan?.ends)b.beam([u,surface+.053,a],[v,surface+.053,c],.132,0xc8c2ad,.207)
+          for(const h of [.36,.665,1.05]){
+            if(a===c)b.box((u+v)*.5,surface+h,a,v-u+.043,h>1?.076:.042,.068,metal)
+            else b.beam([u,surface+h,a],[v,surface+h,c],h>1?.076:.042,metal,.068)
+          }
+          open=true
+        }
       }
       continue
     }
-    b.box(0,surface+.018,z+s*(w*.5-.17),length,.059,.316,0xeae5cb)
-    b.box(0,surface+.027,z+s*(w*.5-.512),length,.044,.11,0xffda6c)
-    b.box(0,surface+.024,z+s*(w*.5-.663),length,.031,.036,0x796f63)
-    for(let i=0;i<length*.5;i++)b.slab(i*2-length*.5+1,surface+.051,z+s*(w*.5-.17),.087,.307,0x646361)
+    copingBand(b,profile,surface+.018,z+s*(w*.5-.17),s,length,.059,.316,0xeae5cb)
+    copingBand(b,profile,surface+.027,z+s*(w*.5-.512),s,length,.044,de?.298:be?.183:.11,de||be?0xfaf8ec:0xffda6c)
+    copingBand(b,profile,surface+.024,z+s*(w*.5-(de?.734:.663)),s,length,.031,.036,0x796f63)
+    if(de)for(const d of [.429,.512,.598])copingBand(b,profile,surface+.05,z+s*(w*.5-d),s,length,.024,.023,0xd0cfc0)
+    for(let i=0;i<length*.5;i++){
+      const x=i*2-length*.5+1
+      b.slab(x,surface+.051,z+s*(w*.5-.17-copingInset(profile,x,z,s)),.087,.307,0x646361)
+    }
   }
-  for(let x=1;x<length-1;x+=3.21)b.slab(x-length/2,surface+.014,z,.034,w-.744,0x8b9084)
-  for(const x of big?front?[-22,39.5]:[-23,4,30]:[-25,24]){
-    if(front&&x===4)continue
-    const signWidth=Math.max(3.69,Math.min(7.84,st.name.length*.365+.87))
-    const h=front?2.151:2.753
-    for(const sign of [-1,1])b.box(x+sign*(signWidth/2-.298),surface+h*.498,z,.088,h,.098,0x667073)
-    b.box(x,surface+h,z,signWidth+.12,.965,.139,ink)
-    for(const sign of [-1,1])placard(p.root,texture,x,surface+h,z+.078*sign,signWidth,.917,sign===1?0:Math.PI)
+  for(let x=1;x<length-1;x+=3.21){
+    if(access&&Math.abs(x-length/2)<2.74)continue
+    if(asd&&amsterdamOpening(x-length/2,.02))continue
+    if((muid||westTunnel)&&Math.abs(x-length/2)<4.91)continue
+    if(ant&&(Math.abs(x-length/2)<7.9||outer&&Math.abs(x-length/2-z)<1.15))continue
+    if(ber&&outer&&(Math.abs(x-length/2)<4.75||Math.abs(x-length/2-(st.below?-z:z))<1.1))continue
+    const u=x-length/2,a=copingInset(profile,u,z,-1),c=copingInset(profile,u,z,1)
+    b.slab(u,surface+.014,z+(a-c)*.5,.034,w-.744-a-c,0x8b9084)
   }
-  if(!front&&st.code!=='AH'&&st.code!=='ED'&&!monumental(st)&&(!['ASD','HLM','GN','AMF','UT','RTD','GVC','LEDN'].includes(st.code)||z>0)&&!(z< -10&&['LUX','BFGSP'].includes(st.code))&&!st.tunnel)shelter(b,glass,st.y,z,big,modern)
-  const poleAt=front?[-19,35]:[-35,-18,18,35]
+  const {points,y:h}=namePanels(st,z)
+  for(const x of points){
+    if((stairs||asd||nbg||bespokeAccess)&&!x)continue
+    const post=lu?0xd19021:be&&st.name==='Namur'?0xba332c:de?0x788189:0x576571
+    const outer=be||lu,offset=signWidth/2+(outer?.115:-.298)
+    const full=h+(lu?.893:be?signHeight*.49:de?.378:0)
+    for(const k of [-1,1]){
+      const u=x+k*offset
+      b.cylinder(u,surface+full*.5,z,lu?.082:.056,full,post)
+      b.cylinder(u,surface+.088,z,.115,.179,steel)
+      if(outer){
+        b.box(u-k*.102,surface+h,z,.258,.126,.095,post)
+        if(be)b.cylinder(u,surface+full+.038,z,.076,.117,0xdac393,.052)
+        else b.beam([u,surface+full,z],[u-k*.125,surface+full+.12,z],.153,post)
+      }
+    }
+    if(lu)b.box(x,surface+full+.12,z,offset*2-.173,.15,.15,post)
+    b.box(x,surface+h,z,signWidth+.066,signHeight+.056,.128,panel.color)
+    if(de)b.box(x,surface+h+signHeight*.5+.04,z,signWidth+.083,.045,.166,0x727b84)
+    for(const sign of [-1,1])placard(p.root,texture,x,surface+h,z+.073*sign,signWidth,signHeight,sign===1?0:Math.PI)
+  }
+  if(st.code==='SGL'||st.code==='BRN'){
+    // Keep the sightline to the timber hall and the balcony. Put the
+    // smaller weather shelters by the outer waiting areas.
+    const x=z>0?17.8:-17.8
+    const roof=surface+3.51
+    for(const u of [x-1.78,x+1.78]){
+      b.box(u,surface+1.739,z,.139,3.48,.162,teal)
+      b.beam([u,roof-.67,z],[u,roof,z+1.163],.086,steel)
+      b.beam([u,roof-.67,z],[u,roof,z-1.163],.086,steel)
+    }
+    b.box(x,roof,z,5.1,.193,2.571,teal)
+    b.box(x,roof-.105,z,3.713,.098,.174,0xffebbc,-.65)
+    glass.box(x,surface+1.718,z,3.526,3.379,.043,0x8ec3c9)
+  }else if(st.streetStop)tramShelter(b,glass,st,z,surface,outer)
+  else if(st.code==='DTS'&&!st.below)stuttgartCanopy(b,glass,st.y,z)
+  else if(nbg)nurembergPlatform(b,glass,p,z,surface,!!st.annex)
+  else if(plan)localShelter(b,glass,p,st,plan,z,w,surface,access)
+  else if(!capitalRoof(st,b,z,glass)&&!dutchHall&&!asd&&!front&&!bespokeAccess&&st.code!=='AH'&&st.code!=='ED'&&!monumental(st)&&!germanSheds.has(st.code)&&(!['HLM','GN','AMF','GVC','LEDN'].includes(st.code)||z>0)&&!(z< -10&&st.code==='BFGSP')&&!st.tunnel)shelter(b,glass,st.y,z,big,modern)
+  const longRoof=st.code==='BFBN'||st.code==='BFBMZ'||st.code==='LUX'
+  const poleAt=plan||st.code==='DTS'||west?[]:longRoof?[-36.45,38.966]:bespokeAccess||nbg&&st.annex||st.code==='DFF'?[-35,35]:st.streetStop?[-27.1,27.1]:big?[-35,-16,16,35]:[-29,29]
   if(!st.tunnel){
     for(const x of poleAt){
+      if(st.code==='BRN'&&x===(z>0?16:-16))continue
+      if(Math.abs(x-lift)<1.862||asd&&amsterdamOpening(x,.13))continue
+      if((ber||ant)&&outer&&Math.abs(x-z)<1.1)continue
       b.box(x,surface+2.279,z,.109,4.568,.14,steel)
       b.box(x,surface+4.58,z,1.544,.224,.356,steel)
       b.box(x,surface+4.434,z,1.446,.141,.265,0xfff3cb,-.98)
     }
   }
-  for(let i=0;i<(big?5:3);i++){
-    const x=13*i-(big?26:13)
+  for(const x of plan||st.streetStop?[]:big?[-31,-13.8,12.7,30.5]:[-24,0,24]){
+    if(asd&&amsterdamOpening(x,1.36)||west&&!x)continue
+    if(ant&&outer&&Math.abs(x-z)<4)continue
+    if(ber&&outer&&Math.abs(x-(st.below?-z:z))<4)continue
     b.box(x,surface+.42,z,2.701,.157,.69,0x92532b)
     for(const k of [-1,1])b.box(x+.992*k,surface+.28,z,.159,.576,.336,steel)
     b.box(x,surface+.839,z-.273,2.7,.436,.117,0x9a6236)
     b.box(x+2.367,surface+.55,z,.43,1.086,.451,0x3f5257)
     b.box(x+2.367,surface+1.09,z,.449,.12,.463,0xa4b2af)
   }
-  for(const x of [-12,12]){
-    if(front)continue
-    b.box(x,surface+2.774,z,2.808,.986,.312,ink)
-    for(const side of [-1,1])placard(p.root,screen,x,surface+2.774,z+.177*side,2.667,.856,side===1?0:Math.PI)
-    b.box(x+1.598,surface+2.778,z,.934,.954,.245,ink)
-    b.box(x-1.364,surface+1.74,z,.089,3.47,.118,steel)
-    b.ring(x+1.615,surface+2.78,z+.14,.403,.403,0xfaf2de,16,.549)
-    b.beam([x+1.62,surface+2.768,z+.18],[x+1.754,surface+3.047,z+.18],.056,ink)
-    b.beam([x+1.62,surface+2.768,z+.18],[x+1.466,surface+2.713,z+.18],.056,ink)
+  // Timetable repeaters face the windows of passing trains.
+  const arm=hallPosition(st)
+  for(const x of arm?[-arm,arm]:[0]){
+    if(lu){
+      const center=st.y+kioskHeight
+      // Two-sided AURIS cabinet with a foot, top lip and recessed front.
+      b.box(x,center,z,1.512,3.162,.328,0x122755)
+      b.box(x,surface+.08,z,1.554,.163,.379,0x38465a)
+      b.box(x,center+1.61,z,1.585,.073,.441,steel)
+      for(const side of [-1,1]){
+        placard(p.root,screen,x,center,z+.169*side,1.464,3.106,side===1?0:Math.PI)
+        for(const edge of [-1,1])b.box(x+.744*edge,center,z+side*.173,.036,3.161,.023,0x344a86)
+        b.box(x,surface+.207,z+.18*side,1.553,.025,.044,steel)
+      }
+      continue
+    }
+    const w=de||be?3.547:2.667,h=w*.375,center=st.y+hallHeight
+    const edge=de?0x122447:be?0x282d33:ink
+    b.box(x,center,z,w+.167,h+.163,.27,edge)
+    b.box(x,center+h*.5+.107,z,w+.229,.074,.373,steel)
+    for(const side of [-1,1]){
+      placard(p.root,screen,x,center,z+.141*side,w,h,side===1?0:Math.PI)
+      if(stairs){
+        // Leave the landing clear at both ends of the moving stairs.
+        const top=ant?st.y+(st.below?8.74:8.42):st.below?st.ground-3.61:st.y+8.82
+        b.box(x+side*1.09,(top+center)/2,z,.053,top-center,.061,steel)
+      }else b.box(x+side*(w*.5+.028),surface+1.212,z,.094,2.443,.103,steel)
+    }
   }
-  const r=new Rng(st.code+'passengers'+id)
+  const r=new Rng(st.code+st.bankSuffix+'passengers'+id)
   const places:{x:number,k:number}[]=[]
-  const n=st.special?0:big?26:9
+  const n=plan?Math.min(Math.floor(length*.273),Math.max(2,Math.ceil(plan.crowd/17+plan.peak))):st.special?0:st.streetStop?6:big?26:9
   for(let i=0;i<n*4&&places.length<n;i++){
     const x=r.range(-length*.467,length*.467),k=r.pick([-1,1])
     if(big&&Math.abs(z)>10&&x<-28||front&&st.code==='ASD'&&x>13&&x<23&&k<0)continue
-    if(k*z<0&&Math.abs(x)>(big?35.32:30.41))continue
+    if(Math.abs(x-lift)<1.952||lu&&Math.abs(Math.abs(x)-arm)<1.574)continue
+    if(plan){
+      if(Math.abs(x)>length*.5-6.47||outer&&Math.abs(x-entranceX(plan,z))<1.767)continue
+      if(outer&&k*z>0&&Math.abs(x)<plan.canopy/2+.3)continue
+    }
+    // Both camera positions on the inner island face along the coping.
+    // Keep the first few metres free of waiting passengers.
+    if(Math.abs(x)>(st.streetStop?21.34:big?33.48:28.68)&&(!outer||k*z<0))continue
+    if(!plan&&profile&&Math.abs(x)>length*.5-6.428)continue
     if(places.some(q=>q.k===k&&Math.abs(q.x-x)<1.39))continue
     places.push({x,k})
     const toward=outer?-Math.sign(z):k
     const waiting=outer&&k*z>0&&i%4===1?k*1.52:toward*Math.PI/2
-    p.person(x,surface+.025,z+k*r.range(1.301,1.49),waiting+r.range(-.71,.71))
+    p.person(x,surface+.025,z+k*(plan?w*.5-r.range(.591,.842):stairs||asd||bespokeAccess?r.range(1.43,1.57):r.range(1.301,1.49)),waiting+r.range(-.71,.71))
   }
-  for(let j=0;j<(st.special?0:big?4:2);j++){
-    const k=r.int(0,6),side=j%2?1:-1
-    const start=big&&Math.abs(z)>10?-27:-length*.46
+  for(let j=0;j<(plan?plan.crowd<25?0:plan.compact?1:2:st.special?0:big?4:2);j++){
+    const k=r.int(0,6),side=plan&&outer?-Math.sign(z):j%2?1:-1
+    const start=!plan&&big&&Math.abs(z)>10&&!st.streetStop?-27:lift<0?lift+2.018:-length*.46
     const offset=(j*.227+.084)*length
-    p.animate('person'+k,()=>person(k),start,length*.456,z+side*.712,surface+.023,0,side*(.96+side*.086),offset,.026,true)
+    p.animate('person'+k,()=>person(k),start,length*.456,z+side*(access?1.367:plan?.693:asd||bespokeAccess?1.398:dutchHall?1.44:stairs?1.36:st.streetStop?1.09:.712),surface+.023,0,side*(.96+side*.086),offset,.026,true)
   }
 }
 function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
   const radius=st.tunnelRadius(0)
   const indoor=new Batch(),y=st.y
   const isAirport=st.code==='SHL'
-  const stripe=isAirport?0xffc31e:st.code==='DT'?0x2b9ad7:0xe45d32
+  const stripe=isAirport?0xffc31e:st.tram?0xce3431:st.country==='DE'?0x114181:st.code==='DT'?0x2b9ad7:0xe45d32
   const sign=labelTexture(768,117,g=>{
     g.fillStyle=isAirport?'#ffc914':'#153d74'
     g.fillRect(0,0,768,117)
     g.fillStyle=isAirport?'#191f2c':'#fafaf7'
     g.font='bold 69px Arial'
     g.textAlign='center'
-    g.fillText(isAirport?'↑   Schiphol Plaza':st.code==='BFBNL'?'↑   Airport • Terminal':st.country==='BE'?'↑   Sortie • Uitgang':'↑   Uitgang • Centrum',384,84,715)
+    g.fillText(isAirport?'↑   Schiphol Plaza':st.code==='DT'?'↑  Centrum  ·  TU Delft':st.code==='BFBNL'?'↑   Airport • Terminal':st.country==='BE'?'↑   Sortie • Uitgang':st.country==='DE'?'↑   Ausgang   ·   S   U':'↑   Uitgang • Centrum',384,84,715)
   })
   b.box(0,y-.819,0,113,.521,2*radius+1.964,0x45484a)
   indoor.box(0,y+8.071,0,128,.925,2*radius+2,0x464e51)
-  for(let j=-7;j<=7;j++){
-    const x=j*7.89
+  for(let j=-7;j<7;j++){
+    const x=(j+.5)*7.5
     indoor.box(x,y+7.328,0,.829,.577,2*radius,0x7a8282)
     for(const k of [-1,1]){
-      if(Math.abs(j)<6&&radius>12){
-        b.box(x,y+4.161,k*7.554,.494,6.354,.496,0x858e96)
-        b.box(x,y+5.28,k*7.554,.523,.565,.541,stripe,-.07)
-        b.box(x,y+7.395,k*7.554,1.318,.88,1.134,metalCap)
+      if(Math.abs(x)<42&&radius>12&&(!st.tram||Math.abs(Math.abs(x)-15)>6)){
+        if(st.code==='DT')porcelain(b,x,y+1.036,k*7.554,6.297,.257,true)
+        else{
+          b.box(x,y+4.161,k*7.554,.494,6.354,.496,0x858e96)
+          b.box(x,y+5.28,k*7.554,.523,.565,.541,stripe,-.07)
+          b.box(x,y+7.395,k*7.554,1.318,.88,1.134,metalCap)
+        }
       }
       const z=radius>12?16:6.3
       for(const d of radius>12?[z,6.37]:[z]){
@@ -272,11 +419,14 @@ function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
   for(const s of [-1,1]){
     const z=radius*s,side=s<0?0:Math.PI
     b.box(0,y+3.991,z,111,9.59,1.34,0x8c969b)
-    b.box(0,.303,z,111.467,.661,1.948,0xd1d0bc)
-    b.box(0,.941,z,.128,.14,.122,steel)
-    b.box(0,1.66,z,111,.135,.136,steel)
-    b.box(0,1.143,z,111,.081,.075,steel)
-    for(let j=-17;j<=17;j++)b.box(j*3.23,1.116,z,.104,1.09,.104,steel)
+    if(!st.below){
+      const base=st.ground
+      b.box(0,base+.303,z,111.467,.661,1.948,0xd1d0bc)
+      b.box(0,base+.941,z,.128,.14,.122,steel)
+      b.box(0,base+1.66,z,111,.135,.136,steel)
+      b.box(0,base+1.143,z,111,.081,.075,steel)
+      for(let j=-17;j<=17;j++)b.box(j*3.23,base+1.116,z,.104,1.09,.104,steel)
+    }
     for(let i=-6;i<=6;i++){
       const x=i*8.248
       b.box(x,y+3.966,z-s*.689,8.19,5.672,.072,i%2?0xbfc7c4:0xabbbc6)
@@ -300,45 +450,71 @@ function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
       const z0=s*16.97
       for(let j=0;j<23;j++)b.box(a+s*.517*j,y+1.14+j*.333,z0,.547,.348,1.854,0xadaea9)
       for(const k of [-1,1]){
-        b.beam([a,y+1.094,z0+k*.959],[a+s*11.664,.02,z0+k*.959],.62,steel,.139)
-        b.beam([a,y+2.144,z0+k*.959],[a+s*11.664,1.08,z0+k*.959],.114,stripe)
+        b.beam([a,y+1.094,z0+k*.959],[a+s*11.664,st.ground+.02,z0+k*.959],.62,steel,.139)
+        b.beam([a,y+2.144,z0+k*.959],[a+s*11.664,st.ground+1.08,z0+k*.959],.114,stripe)
         for(let j=0;j<6;j++)b.box(a+s*j*2.249,y+1.57+j*1.446,z0+k*.959,.134,1.196,.106,steel)
       }
-      b.box(a+s*13.47,.026,s*17.93,3.721,.42,4.74,metalCap)
+      b.box(a+s*13.47,st.ground+.026,s*17.93,3.721,.42,4.74,metalCap)
     }
   }
 }
 const metalCap=0xb1b5af
 export function bufferStops(b:Batch,st:Station){
-  const port=st.edges[0].port(st)
-  if(st.edges.some(e=>e.port(st)!==port))return
+  const edges=bankEdges(st)
+  if(!edges.length)return
+  const port=edges[0].port(st)
+  if(edges.some(e=>e.port(st)!==port))return
   const out=-port
   const wide=st.lanes.length>2
   const y=st.y
   const h=Math.max(1.12,st.y-st.ground+.22)
-  const len=49.1
-  b.box(out*len*.5,y-.31-h*.5,0,len,h,wide?27.86:9.56,0x978e7b)
-  b.box(out*len*.5,y-.44,0,len,.21,wide?27.4:9.26,0x645f5d)
+  const dts=st.code==='DTS'&&!st.below
+  const plan=germanStation(st)
+  const extended=!plan&&(platformLength(st)>=97||st.code==='DAK'&&!!st.main.wing||munichTerminal(st))&&!dts
+  const face=dts?bufferFace:plan?Math.max(plan.length/2+1.33,plan.cars*carLength/2+2.44):extended?longBufferFace:47.28
+  const extra=face-47.28,len=49.1+extra
+  const gallery=st.code==='BFN'&&st.main.lower
+  if(!gallery){
+    b.box(out*len*.5,y-.31-h*.5,0,len,h,wide?27.86:9.56,0x978e7b)
+    b.box(out*len*.5,y-.44,0,len,.21,wide?27.4:9.26,0x645f5d)
+  }
   for(const z of st.lanes){
     for(const sign of [-1,1]){
       const u=z+sign*.758
       b.box(out*len*.5,y-.107,u,len,.154,.146,0x63534a)
       b.box(out*len*.5,y-.019,u,len,.111,.054,0xd8d2bc)
-      b.beam([out*45.171,y+.063,u],[out*47.348,y+1.327,u],.222,0x3a464b)
-      b.beam([out*48.672,y+.05,u],[out*47.346,y+1.327,u],.286,0x54453b)
-      b.box(out*46.984,y+1.245,u,.206,.397,.582,0xf6edcf)
-      b.box(out*46.855,y+1.252,u,.141,.395,.294,0xc0291f,-.781)
+      b.beam([out*(45.171+extra),y+.063,u],[out*(47.348+extra),y+1.327,u],.222,0x3a464b)
+      b.beam([out*(48.672+extra),y+.05,u],[out*(47.346+extra),y+1.327,u],.286,0x54453b)
+      b.box(out*(46.984+extra),y+1.245,u,.206,.397,.582,0xf6edcf)
+      b.box(out*(46.855+extra),y+1.252,u,.141,.395,.294,0xc0291f,-.781)
     }
-    b.box(out*47.28,y+1.231,z,.461,.422,2.658,0xca3128)
-    b.box(out*47.371,y+1.989,z,.143,1.568,.138,steel)
-    b.box(out*47.371,y+2.647,z,.239,.326,.398,0xe64934,-2.07)
-    for(let j=0;j<62;j++)b.box(out*(.381+j*.786),y-.247,z,.235,.18,2.83,0x908b81)
-    if(st.edges.some(e=>e.wired)){
-      b.box(out*23.102,y+5.912,z,46.217,.039,.035,0x424951)
-      b.box(out*23.102,y+6.351,z,46.217,.033,.034,0x394b59)
+    b.box(out*(47.28+extra),y+1.231,z,.461,.422,2.658,0xca3128)
+    b.box(out*(47.371+extra),y+1.989,z,.143,1.568,.138,steel)
+    b.box(out*(47.371+extra),y+2.647,z,.239,.326,.398,0xe64934,-2.07)
+    for(let j=0;j<Math.floor(len/.786);j++)b.box(out*(.381+j*.786),y-.247,z,.235,.18,2.83,0x908b81)
+    if(!st.streetStop&&st.edges.some(e=>e.overhead)){
+      b.box(out*(23.102+extra/2),y+5.912,z,46.217+extra,.039,.035,0x424951)
+      b.box(out*(23.102+extra/2),y+6.351,z,46.217+extra,.033,.034,0x394b59)
     }
   }
-  b.box(out*51.19,(st.ground+y+.93)/2-.07,0,4.34,y-st.ground+1.07,wide?37.232:18.616,0x988d7e)
+  if(dts||plan||extended){
+    const from=platformLength(st)/2,width=len-from,level=st.y+1.046
+    const depth=gallery?1.395:st.tunnel?1.144:level-st.ground
+    for(const z of new Set(islands(st))){
+      const w=platformWidth(st,z)
+      b.box(out*(from+width/2),level-depth*.5-.007,z,width+.043,depth,w,0xb7b5a9)
+      for(const k of [-1,1])if(!sharedBack(st,z,k)&&!(z*k>0&&kielBack(st,z)))b.box(out*(from+width/2),level+.023,z+k*(w/2-.512),width,.044,.297,0xfaf8ec)
+    }
+    if(plan||extended&&!gallery&&!['DFF','DMH','DLL','DAK'].includes(st.code)){
+      const extent=plan?plan.halfWidth:wide?18.614:9.307
+      b.box(out*(len+1.522),level-depth*.5-.005,0,3.056,depth,2*extent,0xc6bda9)
+      b.box(out*(len+2.94),level+.539,0,.158,1.114,2*extent,steel)
+    }
+    return
+  }
+  if(gallery)return
+  const level=st.tunnel?y-.15:st.ground
+  b.box(out*51.19,(level+y+.93)/2-.07,0,4.34,y-level+1.07,wide?37.232:18.616,0x988d7e)
   b.box(out*51.19,y+.985,0,4.354,.174,wide?37.298:18.671,0xd5cdbb)
   if(!wide)for(const s of [-1,1])b.box(out*43.78,y+.457,s*6.72,11.194,1.174,4.232,0xb6b3a2)
   else for(const z of [-16.066,-7.019,7.019,16.066])b.box(out*46.74,y+.461,z,4.661,1.17,4.684,0xb6b3a2)
@@ -349,30 +525,99 @@ export function bufferStops(b:Batch,st:Station){
     b.box(out*51.586,y+2.103,z,.181,.044,.176,j<4?0x69fda6:0xff4c30,-.79)
   }
 }
-export function buildStation(st:Station,b:Batch,glass:Batch,p:Props){
+// A glazed footbridge ties two parallel banks. The second bank can be
+// shorter and narrower (Cologne, Brussels) with just two passenger islands.
+function interchangeX(st:Station){
+  return Math.max(-41.18,2.88-Math.min(platformLength(st),platformLength(st.lower!))*.5)
+}
+function interchange(st:Station,b:Batch,gl:Batch,bank:Station){
+  const supports=[...new Set(islands(st)),...new Set(islands(bank).map(z=>z+bank.annex))]
+  const lo=Math.min(...supports)-2.257,hi=Math.max(...supports)+2.257
+  const h=st.y+8.186,x=interchangeX(st),mid=(lo+hi)*.5,span=hi-lo
+  const frame=st.country==='NL'?0xd9d6c7:0x798c97
+  b.box(x,h,mid,4.411,.558,span,0x75858b)
+  b.box(x,h+3.683,mid,5.62,.314,span+.91,frame)
+  for(const k of [-1,1]){
+    const u=x+k*2.067
+    gl.box(u,h+1.939,mid,.095,3.277,span,0x85b6c2)
+    for(let j=-10;j<=10;j++){
+      const v=mid+span*j/20
+      b.box(u,h+1.85,v,.157,3.63,.158,frame)
+      if(j%2===0)b.box(x,h+3.36,v,3.96,.117,.201,0xfff5d8,-.84)
+    }
+    for(const y of [.43,1.356,3.276])b.box(u,h+y,mid,.127,.108,span,frame)
+  }
+  for(const z of supports){
+    b.box(x,st.y+4.52,z,2.742,7.027,1.925,frame)
+    b.box(x+1.391,st.y+4.366,z,.107,6.72,1.651,0x456470)
+    b.box(x+1.442,st.y+2.282,z,.087,2.442,1.467,0xadc4c3)
+    b.box(x+1.509,st.y+2.282,z,.039,2.442,.028,steel)
+    b.box(x+1.495,st.y+3.771,z,.06,.268,.735,0xfbd562,-.51)
+  }
+}
+export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network){
+  if(st.passOnly)return stammstrecke(st,b,glass,p)
   const big=st.lanes.length===4
+  const plan=germanStation(st)
   const wide=st.rank>=2
   const metro=st.code==='ASD'
-  const sign=namePlate(st)
+  const panel=stationPanel(st)
   bufferStops(b,st)
-  const places=big?[-16.066,-7.019,7.019,16.066]:[-6.72,6.72]
-  const screen=departureDisplay(p,st,new PlatformBoards(st,places,b,p))
-  places.forEach((z,id)=>platform(b,glass,p,st,z,id,sign,screen))
+  const places=islands(st)
+  const screens=new PlatformBoards(st,places,b,p)
+  places.forEach((z,id)=>{
+    if(places.indexOf(z)===id)platform(b,glass,p,st,z,id,panel,screens.hall,net)
+  })
+  if(st.munichWest)return stammstrecke(st,b,glass,p)
+  if(st.code==='DDH')return dresden(st,b,glass,p,screens.hall)
+  if(st.code==='BFN'&&st.main.lower){
+    antwerpDeck(st,b,glass,p)
+    if(st.below)return
+  }
+  if(st.below){
+    if(st.code==='DBHBF')berlinTief(st,b,glass,p)
+    else concourse(b,p,st,panel.texture)
+    return
+  }
+  if(st.lower?.annex&&!st.tunnel&&st.code!=='UT'&&st.code!=='RTD')interchange(st,b,glass,st.lower)
   const modern=['RTD','GVC','UT','SHL','AH','LEDN','EHV','ALM','LLS','ASDZ','ZL'].includes(st.code)
   const y=st.ground+.01
-  if(metro){
-    centralHall(b,p,y,st.name)
-    vault(b,glass,st.y,-53,38,-6.641,11.913,false)
+  const muid=st.code==='ASDM'&&!!st.main.wing
+  if(st.code==='ASS'&&st.main.lower)return sloterdijk(st,b,glass,p)
+  if(muid)muiderpoort(st,b,glass,p)
+  else if(st.annex){
+    if(!metro)b.box(0,st.ground+.033,0,114,.245,big?39.46:22.71,0xb5ac96)
+  }else if(metro){
+    centralHall(b,p,y,st.name,st.rearAnnex)
+    if(!st.wing){
+      vault(b,glass,st.y,-53,38,-6.641,11.913,false)
+      vault(b,glass,st.y,-46.5,38,12.029,6.583,false)
+    }
+    amsterdam(st,b,glass,p,screens.hall)
   }else if(st.tunnel){
-    concourse(b,p,st,sign)
+    concourse(b,p,st,panel.texture)
     brussels(st,b,glass,p)
+  }else if(st.streetStop){
+    for(const s of [-1,1]){
+      const z=s*(big?20.375:10.82)
+      b.box(0,y+.093,z,68,.206,3.94,0xbfb8a7)
+      for(const x of [-21,21])for(const i of [-1,1])b.box(x+i*1.45,y+.438,z,.68,.53,1.342,steel)
+    }
+  }else if(munichTerminal(st)){
+    munich(st,b,glass,p,screens.hall)
+  }else if(st.code==='DAK'&&st.wing){
+    kiel(st,b,glass,p,screens.hall)
   }else if(hubs[st.code]){
     hubs[st.code](st,b,glass,p)
   }else{
-    if(!st.special&&!gatewayHall(st,b,glass,p)&&!specialHall(st,b,glass,p)&&!northHall(st,b,p)&&!brussels(st,b,glass,p)&&!southernHall(st,b,glass,p))localHall(b,y,big,modern)
-    if(['HLM','GN','AMF','UT'].includes(st.code))vault(b,glass,st.y,-37,34,-6.048,11.204,modern)
+    if(!st.special&&!gatewayHall(st,b,glass,p)&&!railwayHall(st,b,glass,p,screens.hall)&&!specialHall(st,b,glass,p)&&!northHall(st,b,p)&&!brussels(st,b,glass,p)&&!southernHall(st,b,glass,p))localHall(b,y,big,modern)
+    if(['HLM','GN','AMF'].includes(st.code))vault(b,glass,st.y,-37,34,-6.048,11.204,modern)
   }
-  if(big&&!st.tunnel&&!monumental(st)&&st.code!=='UT'&&st.code!=='GVC'&&st.code!=='AMF'){
+  if(nuremberg(st)){
+    if(!st.annex)nurembergBase(st,b)
+    prints(p).install(p)
+  }
+  if(big&&!plan&&!st.streetStop&&!st.tunnel&&!st.annex&&!st.forecourt&&!germanSheds.has(st.code)&&!monumental(st)&&!metro&&!muid&&st.code!=='UT'&&st.code!=='GVC'&&st.code!=='AMF'){
     // Public footbridge and the yellow stair treads.
     const h=st.y+8.28
     const x=-30.54
@@ -395,11 +640,20 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props){
       for(const k of [-1,1])b.beam([x-1.32,h+1.34,z+k],[x-11.28,h-5.811,z+k],.116,0xe2a431)
     }
   }
+  // Kiel suspends its catenary from the train shed. The street-side
+  // cycle parking is by the bus stops on Sophienblatt.
+  if(st.code==='DAK'&&st.main.wing)return
   if(!st.tunnel){
-    const length=big?115:88
+    const length=plan?plan.length+3.274:big?115:88
     for(const x of [-length/2,length/2]){
-      const w=big?18.685:7.983,base=st.y-.482
+      if(st.code==='DTS'&&x<0||(st.code==='DFF'||munichTerminal(st))&&x>0)continue
+      const w=plan?plan.halfWidth+.484:big?18.685:7.983,base=st.y-.482
+      if(plan&&(!st.edges.some(e=>e.overhead&&e.port(st)===Math.sign(x))||[-w,w].some(z=>{
+        const q=st.local(x,z)
+        return fouls(net,q.x,base,q.z,.391,9.433,-1.22)
+      })))continue
       for(const j of [-1,1]){
+        if(muid&&x>0&&j===(st.annex?1:-1))continue
         const depth=base-st.ground
         b.box(x,st.ground+depth*.5-.141,j*w,.554,depth+.31,.646,0x99a096)
         b.box(x,base+.021,j*w,.642,.215,.696,0xc0c5b5)
@@ -409,8 +663,33 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props){
       b.box(x,base+9.127,0,.284,.293,2*w+.481,0x465d61)
       for(const z of st.lanes)b.box(x,base+7.75,z,.074,2.632,.109,0x3a4345)
     }
-    bikeParking(b,p,big?st.code==='ASD'?54:st.country==='NL'?45:47:23,y+.203,big?-23.13:-13.32,.03,big?18:9,true)
-    if(st.code!=='LBU')bikeParking(b,p,st.code==='BFMS'?-23:big?-7:0,y+.202,st.code==='BFL'?28.247:big?21.26:12.11,0,big?18:8,false)
+    if(munichTerminal(st))return
+    if(st.code==='DTS'){
+      if(!st.annex)bikeParking(b,p,-78.372,st.ground+.137,st.forecourt+11.01,Math.PI*.5,13,true)
+      return
+    }
+    if(plan){
+      const {hallX:x,hallZ:z,hallWidth:w,compact,length}=plan
+      const count=compact?4:plan.crowd>=120?11:7
+      const side=x>0?1:-1,extent=count*.384+.327
+      const centre=x+side*(w*.5+extent+2.146)
+      if(Math.abs(centre)+extent<length/2-1&&!plan.bridge){
+        b.box(centre,st.ground+.007,z,2*extent+.236,.249,4.986,0xb3ae9d)
+        bikeParking(b,p,centre,st.ground+.161,z,0,count,!compact&&plan.crowd>=79)
+        if(count>4){
+          const edge=centre-side*(extent-.097)
+          b.box(edge,st.ground+1.241,z-2.227,.086,2.244,.083,steel)
+          guide(b,p,'cycle',edge,st.ground+2.424,z-2.294,.577,.464,true)
+        }
+      }
+      prints(p).install(p)
+      return
+    }
+    if(st.streetStop){bikeParking(b,p,-9,y+.2,big?-20.65:-11.09,0,6,false);return}
+    if(st.annex||st.code==='DHHB'||st.code==='UT'||muid)return
+    const at=metro?54:st.code==='RTD'?52:st.country==='NL'?45:47
+    bikeParking(b,p,big?at:23,y+.203,big?-23.13+st.rearAnnex:-13.32,.03,big?18:9,true)
+    if(st.code!=='LBU'&&!st.forecourt&&st.code!=='DBHBF')bikeParking(b,p,st.code==='BFMS'?-23:big?-7:0,y+.202,st.code==='BFL'?28.247:big?21.26:12.11,0,big?18:8,false)
   }
 }
 

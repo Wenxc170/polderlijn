@@ -1,18 +1,19 @@
 import type {Panels} from './panels.ts'
 import type {Station} from '../core/network.ts'
 import type {Train,Run} from '../core/sim.ts'
-import {almanac,origin,destination,type StopEntry,type Entry} from '../core/almanac.ts'
-import {layout,roadParts,trackTitle,published,fixedRoad,possibleRoads} from '../core/platforms.ts'
+import {almanac,origin,destination,publicNumber,type StopEntry,type Entry} from '../core/almanac.ts'
+import {layout,roadParts,trackTitle,published,trackFor,fixedRoad,possibleRoads,officialPlatforms,entryFloor,reachable,splitHall,deckRoads} from '../core/platforms.ts'
+import {badge} from '../core/identity.ts'
 import {clock,HHMMSS} from '../core/math.ts'
 import {diagram,dayGrid,filterName,byTrack,stamp,type Movement,type Plan} from './controlChart.ts'
 import {btn,searchStations} from './templates.ts'
 import {icon} from './icons.ts'
 
 const key=(a:string,label:string,on=false,extra='')=>btn('rail-'+a,label,on?'hot':'',extra)
-const hubs='ASD UT RTD GVC LEDN EHV AH AMF BFN BFBMZ BFL LUX DAH FLE FTH'.split(' ')
+const hubs='DBHBF DHHB DMH DFF DKK DTS DNN DKD DDH DLL DAH ASD UT RTD GVC LEDN EHV AH AMF BFN BFBMZ BFL LUX FLE FTH'.split(' ')
 const hours=(length:number)=>Array.from({length},(_,hour)=>'<option value="'+hour+'">'+stamp(hour*60)+'</option>').join('')
 const regionText=(s:Station)=>s.country==='BE'?'Infrabel · SNCB':s.country==='NL'?'ProRail · NS IFF':
-  s.country==='FR'?'SNCF · 跨境精选':s.country==='DE'?'DB · 跨境精选':'CFL · ATP NeTEx'
+  s.country==='FR'?'SNCF · 跨境精选':s.country==='DE'?officialPlatforms.has(s.code)?'DB InfraGO · OpenStation':'德国 · GTFS.de':s.country==='AT'?'ÖBB':s.country==='CH'?'SBB':'CFL · ATP NeTEx'
 
 // Explicit opt-in for stations where the operator did not publish the
 // track assignment. Allocate the whole day, with a minute of clearance.
@@ -20,8 +21,10 @@ function estimate(moves:Movement[],tracks:string[]){
   const last=new Map(tracks.map(k=>[k,-100]))
   for(const m of moves.slice().sort((a,b)=>Math.min(a.arr,a.dep)-Math.min(b.arr,b.dep))){
     const first=Math.min(m.arr,m.dep)
-    const index=(m.entry!.number*13+Number(!m.before))%tracks.length
-    const free=[...tracks.slice(index),...tracks.slice(0,index)].find(k=>last.get(k)!<first)
+    const e=m.entry!,idx=m.index!,st=e.calls[idx].st
+    const roads=splitHall(st)?deckRoads(entryFloor(st,e,idx),/^S\d*$/.test(e.kind)):tracks
+    const index=(Math.abs(e.number)*13+Number(!m.before))%roads.length
+    const free=[...roads.slice(index),...roads.slice(0,index)].find(k=>last.get(k)!<first)
     if(!free)continue
     m.inferred=true;m.track=free
     last.set(free,m.time+1)
@@ -30,14 +33,16 @@ function estimate(moves:Movement[],tracks:string[]){
 
 function planItem({entry:e,i,time}:StopEntry,minute:number):Movement{
   const a=e.calls[i],before=e.calls[i-1]?.st,after=e.calls[i+1]?.st,face=e.tracks[i]
-  const constrained=fixedRoad(a.st,e.number)
+  const fixed=fixedRoad(a.st,e.number)
+  const mapped=splitHall(a.st)?reachable(entryFloor(a.st,e,i),face,e.kind,e.number,after):face
+  const inferred=mapped!==face&&!!mapped
   const incoming=!!before||!!e.before.length,outgoing=!!after||!!e.after.length
   const arr=incoming?e.start+a.a:Infinity,dep=outgoing?e.start+a.d:Infinity
   const occupying=Math.min(arr,dep)<=minute&&minute<=time
   const soon=minute<Math.min(arr,dep)&&Math.min(arr,dep)-minute<=4
-  return {key:'e'+e.id+'i'+i,entry:e,index:i,number:e.kind+' '+e.number,
+  return {key:'e'+e.id+'i'+i,entry:e,index:i,number:publicNumber(e),
     source:origin(e),dest:destination(e),route:e.op,before,after,time,arr,dep,face,
-    track:constrained||(face.includes('-')?'':roadParts(a.st,face)[0]||''),fixed:!!constrained,phase:occupying?2:soon?1:0,
+    track:fixed||(mapped.includes('-')&&roadParts(a.st,mapped).length>1?'':roadParts(a.st,mapped)[0]||''),fixed:!!fixed,inferred,phase:occupying?2:soon?1:0,
     state:occupying?incoming?outgoing?'停靠':'终到':'始发':soon?'即将到发':!incoming?'始发':!outgoing?'终到':time<minute?'已过':'图定'}
 }
 
@@ -97,7 +102,7 @@ export class StationControl {
     const search=this.search
     const lookup=()=>{
       const choices=this.get('.rail-search span'),net=this.sim.net
-      const list=search.value?searchStations(this.sim,search.value):hubs.map(k=>net.byCode[k]).filter(Boolean)
+      const list=search.value?searchStations(this.sim,search.value).filter(s=>!s.tram):hubs.map(k=>net.byCode[k]).filter(Boolean)
       choices.hidden=false
       choices.innerHTML=list.slice(0,24).map(st=>key('st-'+st.code,'<i>'+st.code+'</i>'+st.name)).join('')||'<small>没有匹配的车站</small>'
     }
@@ -168,13 +173,30 @@ export class StationControl {
   center(){
     const area=this.get('.rail-diagram')
     area.scrollTo(Math.max(0,area.scrollWidth*(this.timeline ? .38 : .5)-area.clientWidth*.5),0)
+    if(!this.timeline&&!this.grid)this.pinAxes()
     this.reveal(true)
   }
   pinAxes(){
-    if(!this.open||!this.timeline&&!this.grid)return
+    if(!this.open||!this.timeline&&!this.grid&&!splitHall(this.st))return
     const area=this.get('.rail-diagram'),svg=area.querySelector('svg')
     if(!svg?.clientWidth)return
     const unit=svg.viewBox.baseVal.width/svg.clientWidth
+    if(!this.timeline&&!this.grid){
+      // Keep each name, route description and track range inside the visible
+      // strip while the wider topology below it can still pan end to end.
+      const start=area.scrollLeft*unit
+      const span=svg.viewBox.baseVal.width-(area.scrollWidth-area.clientWidth)*unit
+      const width=Math.max(436,span)
+      for(const head of svg.querySelectorAll<SVGGElement>('[data-bank-title]')){
+        head.setAttribute('transform','translate('+start+' 0) scale('+span/width+' 1)')
+        const [,role,range]=head.querySelectorAll('text')
+        const caption=width<565?head.dataset.short:head.dataset.wide
+        if(caption&&range.textContent!==caption)range.textContent=caption
+        role.setAttribute('x',String(Math.min(172,width*.29)))
+        range.setAttribute('x',String(width-20))
+      }
+      return
+    }
     for(const axis of svg.querySelectorAll<SVGGElement>('[data-pin]')){
       const pin=axis.dataset.pin!
       const x=pin.includes('x')?area.scrollLeft*unit:0
@@ -248,7 +270,7 @@ export class StationControl {
   liveRows(){
     const s=this.st,sim=this.sim,stands=sim.tracks.at(s)
     const out:Movement[]=[]
-    for(const t of sim.trains){
+    for(const t of sim.day?sim.day.at(s)||[]:sim.trains){
       if(t.hidden||t.model==='CARGO'||!t.line.nodes.includes(s))continue
       const stand=stands.get(t),here=t.from===s&&t.atStation
       if(!stand&&t.next!==s)continue
@@ -258,7 +280,8 @@ export class StationControl {
       const request=sim.tracks.requested(t,s)
       const face=stand?.planned||published(t,s,t.dir,at)
       const fixed=fixedRoad(s,t.publicId)
-      const track=stand?.track??(request||fixed||(!face.includes('-')?roadParts(s,face)[0]:'')||'')
+      const predicted=trackFor(sim,s,t,at)
+      const track=stand?.track??(request||fixed||(!predicted.includes('-')?roadParts(s,predicted)[0]:'')||'')
       const near=!!stand&&!here,departing=t.from===s&&!t.atStation
       const arr=here&&!t.calling||departing?Infinity:here?this.now-(sim.elapsed-t.callTime)/60:
         call?this.now+call.arrive/60:Infinity
@@ -266,7 +289,7 @@ export class StationControl {
       const time=departing?this.now:isFinite(dep)?dep:arr
       const state=t.finished?'图内终点':here?t.hold?'扣车':t.waitText:departing?'出站':near?t.entering?'进站':'预留':request?'改派':'接近'
       const before=t.line.nodes[at-t.dir],after=t.line.nodes[at+t.dir]
-      out.push({key:'t'+t.id,train:t,entry:t.duties[t.dir===1?0:1],track,face,number:t.number,
+      out.push({key:'t'+t.id,train:t,node:at,entry:t.duties[t.dir===1?0:1],track,face,number:t.number,
         source:t.origin.name,dest:t.to.name,route:t.line.operator,before,after,time,arr,dep,
         fixed:!!fixed,phase:here||departing?2:near?1:0,state})
     }
@@ -284,9 +307,10 @@ export class StationControl {
     const page=list.slice(first,first+10)
     const chosen=this.current=list.find(q=>q.key===this.selected)||page.find(q=>q.phase===2)||page[0]
     const plan:Plan={sim,st:s,now:this.now,live,moves,chosen,filter:this.filter,active:this.active}
-    const lock=sim.switches.get(s)
+    const locks=s.groups.flatMap(g=>sim.switches.get(g)??[])
+    const lock=locks[0]
     this.html('modes',key('ref',icon('clock',16)+' 图定回放',!live)+key('live',icon('signal',17)+' 沙盘联控',live))
-    const count=info.groups.length?info.groups.length+' 座站台'+(s.country==='BE'||s.country==='NL'?'（估）':'')+'　':''
+    const count=info.groups.length?info.groups.length+' 座站台'+(s.country==='LU'||officialPlatforms.has(s.code)?'':'（估）')+'　':''
     const basis=s.code==='ES'?' · 4a / 4b 分隔':info.unknown.length?' · '+info.unknown.length+' 条编号待核':''
     this.html('station',`<div><div><i>${s.code}</i><span>${s.country}　/　${regionText(s)}</span></div>
       <h2>${s.name}</h2><small>${count}${info.tracks.length} 条客运股道${basis}　·　${live?sim.tracks.at(s).size+' 列占用或预留':moves.length+' 次停靠'+(this.active.size?'　·　图定使用 '+this.active.size+' 道':'')}</small></div>
@@ -298,7 +322,7 @@ export class StationControl {
     this.html('caption',this.grid?
       '<span><i></i>选中</span><span><i></i>停靠较多</span><span><i></i>停靠较少</span>'+
       (canEstimate?keyEstimate:'<small>按小时计次 · 点击色块查看车次</small>'):'<span><i></i>'+(live?'在台':'到发')+' / 选中</span><span><i></i>'+(live?'进站预留':'4 分内')+'</span><span><i></i>'+(live?'接近':'后续')+'</span>'+
-      (live?lock?key('unlock','解锁 '+lock.link.other(s).code+'　'+Math.ceil((lock.until-sim.elapsed)/60)+' 分'):this.timeline?'<small>横轴为沙盘预计时间</small>':'<small>点站码锁定出站方向 6 分钟</small>':
+      (live?lock?key('unlock',locks.length>1?'全部解锁 · '+locks.length+' 处':'解锁 '+lock.link.other(s).code+'　'+Math.ceil((lock.until-sim.elapsed)/60)+' 分'):this.timeline?'<small>横轴为沙盘预计时间</small>':'<small>点站码锁定出站方向 6 分钟</small>':
         canEstimate?keyEstimate:
         this.timeline?'<small>图定到发区间 · 点车号定位</small>':'<small>点股道筛选，点两端站码切站</small>'))
     this.html('clock',live?HHMMSS(sim.weather.clock):stamp(this.now))
@@ -310,7 +334,7 @@ export class StationControl {
     this.get('#rail-minute').hidden=live
     this.get('#rail-hour').hidden=live
     const day=this.weekend?'01.16 周六':'01.12 周二'
-    this.html('date',live?(sim.switches.has(s)?'进路已锁定':'自动联锁'):
+    this.html('date',live?(lock?'进路已锁定':'自动联锁'):
       (this.book.at(s).some(q=>q.entry.weekend!==this.weekend)?key('day','2027.'+day+icon('flip',15)):'2027.'+day))
     this.html('list-head','<div><strong>'+(live?'现场列车':'图定到发')+'</strong>'+key('all',this.filter?filterName(s,this.filter)+' ×':'全站 '+list.length+' 班',!!this.filter)+'</div>'+
       (list.length>10?'<div>'+key('up',icon('back',15),false,'aria-label="上一页" '+(!first?'disabled':''))+'<small>'+(first+1)+'–'+(first+page.length)+'</small>'+
@@ -319,7 +343,7 @@ export class StationControl {
       const end=!isFinite(m.dep),face=live?trackTitle(s,m.track):m.fixed?m.track+'*':m.inferred?'~'+m.track:m.face||'—'
       const sub=live?m.state:!isFinite(m.arr)?'始发':end?'终到':m.arr===m.dep?'到发':'发车'
       return key('pick-'+m.key,`<div class="rail-tick">${stamp(m.time)}<small>${sub}</small></div>
-        <span><b>${end?'从 '+m.source:m.dest}</b><small>${m.number}　${m.route}</small></span>
+        <span><b>${end?'从 '+m.source:m.dest}</b><small>${badge((m.train||m.entry)!,m.number)}　${m.route}</small></span>
         <i>${face}</i>`,chosen===m,'title="'+hintFor(m)+'"')
     }).join('')
     this.html('rows',rows||'<div class="rail-empty">'+(this.filter?'该股道暂无列车。'+key('all','查看全站'):live?'目前没有接近本站的列车。':'此日未收录定期客运停靠。')+'</div>')
@@ -366,7 +390,7 @@ export class StationControl {
       actions=key('print','完整时刻表 '+icon('next',14))+(online?key('connect','联控此车',true):this.sim.canSummon(e)?key('request','调时试乘',true):key('live','查看沙盘',true))
       message=m.route+(online?' · 运行中':'')+'　'+(!isFinite(m.arr)?'始发':!isFinite(m.dep)?'终到':'停 '+(m.dep-m.arr)+' 分')
     }
-    return `<div class="rail-chief"><strong>${m.number}</strong><b>${m.fixed?'据站图 '+m.track+' 道':m.inferred?'推演 '+m.track+' 道':m.face?'图定 '+m.face+' 道':'图定股道未公布'}</b></div>
+    return `<div class="rail-chief">${badge((m.train||m.entry)!,m.number)}<b>${m.fixed?'据站图 '+m.track+' 道':m.inferred?'推演 '+m.track+' 道':m.face?'图定 '+m.face+' 道':'图定股道未公布'}</b></div>
       <div class="rail-route">${m.source} → ${m.dest}</div>
       <div class="rail-exact"><span>到 ${stamp(m.arr)}</span><span>发 ${stamp(m.dep)}</span><small>${message}</small></div>
       ${detail}<div class="rail-buttons">${actions}</div>`
@@ -450,11 +474,19 @@ export class StationControl {
         }
         break
       }
-      case 'switch':case 'unlock':
+      case 'switch':case 'unlock':{
         if(!this.live)break
-        sim.setSwitch(s,id?sim.net.links[+id]:undefined)
-        this.flash(id?'已锁向 '+sim.net.links[+id].other(s).name:'已恢复自动进路')
+        const e=id?sim.net.physical.find(v=>v.id===+id):undefined
+        if(e&&sim.switchFor(s,e)?.link===e){
+          sim.switches.delete(splitHall(s)?e.floor(s):s)
+          sim.log(s.code+' · '+e.other(s).code+' 方向已恢复自动联锁')
+          this.flash('已解除 '+e.other(s).name+' 方向锁定')
+        }else{
+          sim.setSwitch(s,e)
+          this.flash(e?'已锁向 '+e.other(s).name:'已恢复自动进路')
+        }
         break
+      }
       case 'priority':case 'hold':if(t)this.flash(sim.order(t,k));break
       case 'order':if(t){
         this.selected=m!.key
