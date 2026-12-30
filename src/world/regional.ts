@@ -61,7 +61,7 @@ function polderCore(id:number){
   if(code==='HIL'||code==='ZZS'){
     express(b,false,1.11)
     const zaan=code==='ZZS'
-    b.slab(0,.17,17.51,228,7.345,0x6f7972)
+    b.slab(zaan?-19:0,.17,zaan?16.962:17.53,zaan?183:235,7.345,0x6f7972)
     b.slab(0,.131,zaan?-43.633:32.7,261,zaan?24:11.5,0x44818b)
     if(zaan){
       for(const u of [-88,-18,46,109])mill(u,-67,1.6)

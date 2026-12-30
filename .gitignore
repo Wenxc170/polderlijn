@@ -1,10 +1,46 @@
+# Dependencies, caches & build output
 node_modules/
 .cache/
 dist/
-review/runs/
-*.log
-.DS_Store
+
+# Prebuilt single-file HTML bundles & archives
+Polderlijn*.html
+*.zip
+
+# Local review media, screenshots & benchmark runs
+review/
+
+# Internal development notes, checkpoints & handover docs
+CHECKPOINT-*.md
+OPTIMIZATION_*.md
+UPDATE-*.md
+VALIDATION.md
+
+# Offline preprocessing, scraping & local QA scripts (keep build & CI test tools)
+tools/*
+!tools/browser.mjs
+!tools/crossing-tests.mjs
+!tools/europe-journeys.mjs
+!tools/europe-tests.mjs
+!tools/journeys.mjs
+!tools/network-pack.mjs
+!tools/offline.mjs
+!tools/pa-tests.mjs
+!tools/payload.mjs
+!tools/release.mjs
+!tools/repack-data.mjs
+!tools/shader-build.mjs
+!tools/standalone-voice.mjs
+!tools/standalone.mjs
+!tools/terrain-pack.mjs
+!tools/test.mjs
+!tools/times-pack.mjs
+!tools/voices-pack.mjs
+!tools/web-release.mjs
+
+# Logs & OS metadata
 __pycache__/
 *.pyc
-*.zip
-Polderlijn-NL.html
+*.log
+.DS_Store
+Thumbs.db

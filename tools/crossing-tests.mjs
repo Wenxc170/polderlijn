@@ -1,8 +1,54 @@
 import assert from 'node:assert/strict'
 import {Crossing,polder,headway,sideStreet} from '../src/core/crossing.ts'
 import {planRoad} from '../src/world/roadPlan.ts'
+import {BridgeGate} from '../src/core/drawbridge.ts'
+import {secondsPerTick} from '../src/core/weather.ts'
 
 export function crossingTests(test,net,quiet){
+  test('both leaves wait for bicycles, queues release in order, and traffic recovers',()=>{
+    const event={openedAt:0,end:128}
+    for(const dir of [-1,1])for(const speed of [3.91,6.32,9.01,11.3,16.2]){
+      const gate=new BridgeGate()
+      gate.a=100;gate.b=136.8
+      const bike=speed===3.91,spacing=bike?119:speed*headway
+      const pivot=dir>0?gate.a:gate.b
+      let stopped=false,raised=false,resumed=false
+      for(const lead of [-6.79,-8.28,-10.55,21.31,42.01]){
+        const previous=[]
+        for(let i=-25;i<(event.end*2.6+4)*20;i++){
+          const time=i/20,sim=time*secondsPerTick
+          gate.update(sim>=0&&sim<event.end?event:undefined,time,sim)
+          let last=Infinity
+          for(let j=0;j<26;j++){
+            const raw=pivot+dir*(lead-j*spacing+time*speed)
+            const d=gate.distance(raw,dir,speed,spacing,bike)
+            const delta=(d-previous[j])*dir
+            const x=(d-pivot)*dir
+            if(gate.angle>0){
+              raised=true
+              assert(gate.barrier>.99)
+              assert(x<-5||x>gate.b-gate.a+3,'a vehicle on the moving bridge')
+              if(Math.abs(delta)<1e-6&&x>-10)stopped=true
+            }
+            assert(last-x>(bike?2:4.64),'queue overlap')
+            if(i>=1){
+              assert(delta>=-1e-6,'reversing while braking')
+              assert(delta<=Math.max(9.6,speed*1.67)/20+.01,'vehicle jumped')
+            }
+            if(!gate.busy&&time>event.end){
+              assert.equal(raw,d)
+              resumed=true
+            }
+            previous[j]=d
+            last=x
+          }
+        }
+      }
+      assert(stopped&&raised&&resumed)
+      gate.update(undefined,0,0)
+      assert(!gate.busy&&!gate.angle&&!gate.barrier)
+    }
+  })
   test('polder crossing protects both directions and waits for the tail',()=>{
     const gate=new Crossing(net),e=gate.rail,sim={blocks:new Map()}
     const occupy=(reversed,offset)=>{
@@ -40,7 +86,7 @@ export function crossingTests(test,net,quiet){
     const moving=new Map()
     for(let i=0;i<320*12;i++){
       sim.update(1/12)
-      const time=sim.elapsed/3
+      const time=sim.sceneTime
       gate.update(sim,time)
       const t=sim.running.find(t=>t.link===gate.rail&&Math.abs(t.trackPos-polder.track)<t.half+6)
       if(t){

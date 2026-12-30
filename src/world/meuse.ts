@@ -63,7 +63,7 @@ function lift(b:Batch,p:Props,y:number){
     const car=gondola()
     p.root.add(car)
     p.updates.push(sim=>{
-      const t=mod(sim.elapsed+42,120)/120
+      const t=mod(sim.sceneTime+42,120)/120
       const a=mod((k+t-.919*Math.sin(t*TAU)/TAU)*half+i*3.923-Math.PI*r*.5,half*2)
       const s=a<half?1:-1
       const local=a%half,turn=Math.max(0,(local-d)/r)

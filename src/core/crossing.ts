@@ -1,10 +1,11 @@
 import { mod, smooth } from './math.ts'
+import {secondsPerTick} from './weather.ts'
 import type { Link, Network } from './network.ts'
 import type { Simulation } from './sim.ts'
 
 // A miniature polder lane over the Groene Harttunnel crosses the *surface*
 // railway. Distances are on the compressed model, not engineering plans.
-export const polder={rail:'LDL–APN',track:1068.162,road:'HFD–RTD',at:3791.558}
+export const polder={rail:'LDL–APN',track:839.845,road:'HFD–RTD',at:3982.701}
 export const headway=5.64
 
 // The other road is just 20.6 m north of the gates. Move both directions
@@ -41,7 +42,7 @@ export class Crossing {
         if(!t||!t.departed||t.link!==e)continue
         const d=(polder.track-t.trackPos)*(t.reversed?-1:1)
         if(d< -t.half-13||d>t.half+Math.max(110,32*t.speed))continue
-        eta=Math.min(eta,(d-t.half)/Math.max(t.speed,1)/3)
+        eta=Math.min(eta,(d-t.half)/(Math.max(t.speed,1)*secondsPerTick))
       }
     }
     if(this.last<time-2||time<this.last){

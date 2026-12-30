@@ -1,3 +1,4 @@
+import dutch from './nl-speeds.json' with {type:'json'}
 // Corridors are ordered lists, independent of stopping patterns. A leading + marks
 // a branch with single-line working between passing stations, * a high-speed link.
 export const corridors = [
@@ -86,7 +87,13 @@ const unwired=[
 export const wired=(a:string,b:string)=>!unwired.some(s=>s.includes(' '+a+' '+b+' ')||s.includes(' '+b+' '+a+' '))
 
 export const bends: Record<string, number[][]> = {
-  'HFD RTD': [[4.678,52.27],[4.622,52.22],[4.572,52.15],[4.56,52.06],[4.515,51.983],[4.445,51.936]],
+  // A small eastward offset at Nieuw-Vennep fits the parallel line
+  // beside the model's widened platforms. The real route resumes south
+  // of the station. Keep the underlying ProRail observations untouched.
+  'HFD RTD': dutch.hsl.map(([x,y],i)=>{
+    const clearance=[.71,1,.52,.16][i]||0
+    return [x+.0052*clearance,y-.0029*clearance]
+  }),
   'RLB BDPB': [[4.543,51.858],[4.569,51.824],[4.604,51.755],[4.63,51.726],[4.65,51.68],[4.69,51.63]],
   'ASS ASDL': [[4.833,52.38]],
   'ASD ASDM': [[4.920,52.375],[4.932,52.369]],
@@ -119,7 +126,12 @@ export const bends: Record<string, number[][]> = {
   'DDZD ZLW': [[4.658,51.753]],
   'BRD ZWD': [[4.608,51.824]],
   'GDM ZBM': [[5.259,51.84]],
-  'SDM RTD': [[4.436,51.926]],
+  // ProRail 540 / 555. Schiedam runs south of the Blijdorp curve.
+  // The model adds another 39 units of lateral platform spread at RTD.
+  // Keep the Utrecht pair to the east of the HSL and turn into Centraal
+  // from the west, via Kleiweg, instead of cutting across the city centre.
+  'SDM RTD': [[4.436,51.92355]],
+  'RTN RTD': [[4.45919,51.93921],[4.45347,51.93703],[4.45146,51.93383],[4.45045,51.92795],[4.45275,51.92579]],
   'LAA GV': [[4.333,52.0739]],
   'LAA GVC': [[4.337,52.077]],
   'HAD HIL': [[4.569,52.326]],

@@ -1,10 +1,11 @@
 import type { Simulation, Train } from './sim.ts'
 import type { Station } from './network.ts'
 import type { Climate } from './weather.ts'
-import { benelux } from '../data/region.ts'
+import { benelux,germany } from '../data/region.ts'
 
 export interface Vista {
   code:string
+  mark?:number
   title:string
   detail:string
   hour:number
@@ -15,7 +16,7 @@ export interface Vista {
   u?:number
   v?:number
   bridge?:boolean
-  position?:[string,number]
+  position?:[string,number,number?]
   lift?:boolean
   height?:number
 }
@@ -77,6 +78,33 @@ if(benelux)vistas.push(
 vistas.push(
   {code:'ZBM',title:'瓦尔河双桥',detail:'从 A2 的白色斜拉索间看火车过河',position:['GDM–ZBM',1314],hour:16.58,weather:'sun',range:214,yaw:.631,pitch:.289,height:11},
   {code:'LDL',title:'红灯亮起时',detail:'圩田道口的半幅栏杆与等车的骑手',position:['LDL–APN',1068.162],hour:9.49,weather:'sun',range:67,yaw:1.09,pitch:.322,height:1.92}
+)
+vistas.push({code:'HDRZ',title:'为船让路',detail:'公路双叶桥和铁路升降桥为船队放行',
+  position:['HDRZ–ANA',546,-11],lift:true,hour:16,weather:'sun',range:123,yaw:3.94,pitch:.41})
+if(benelux)vistas.push({code:'DAH',title:'亚琛林间双洞',detail:'在 Buschtunnel 洞口等一列跨境客车，按 2 跟车',
+  position:['BREG–DAH',705],hour:14.3,weather:'sun',range:110,yaw:1.56,pitch:.29})
+// Append only: postcard numbers are stored in existing travel books.
+if(germany)vistas.push(
+  {code:'DBHBF',title:'施普雷河上的早班车',detail:'隔着河看两幢办公楼之间的玻璃拱顶',hour:8.38,weather:'sun',range:239,yaw:.41,pitch:.331,v:-4,height:24,mark:15},
+  {code:'DBFRI',title:'柏林高架线',detail:'红砖桥拱上，市郊列车与区域列车并行',hour:17.22,weather:'sun',range:168,yaw:-.71,pitch:.326,v:-2,height:9,mark:16},
+  {code:'DHHB',title:'汉堡的红砖街',detail:'从站房钟楼看向仓库的山墙和装卸吊杆',hour:9.73,weather:'sun',range:172,yaw:.54,pitch:.353,v:-23,height:10,mark:17},
+  {code:'DAKI',title:'海岛上的茅草屋',detail:'凯图姆小站旁的低屋檐、石墙和蔷薇',hour:10.52,weather:'sun',range:103,yaw:-.54,pitch:.368,u:-28,v:-28,height:4,mark:18},
+  {code:'DAWLA',title:'叙尔特岛的终点',detail:'沙滩、红砖站房和岛上的铁路终点',hour:18.85,weather:'wind',range:193,yaw:.642,pitch:.456,v:-6,height:6,mark:8},
+  {code:'DLQB',title:'哈尔茨山脚',detail:'沿着站前街找木构架和百叶窗',hour:15.69,weather:'sun',range:141,yaw:.456,pitch:.356,v:-17,height:5,mark:18},
+  {code:'DFF',title:'五道拱顶',detail:'从美因河畔法兰克福的站前广场望向金融区',hour:16.44,weather:'sun',range:251,yaw:.923,pitch:.358,u:10,v:13,height:23,mark:14},
+  {code:'DKK',title:'霍亨索伦桥',detail:'莱茵河上并排的钢拱、行人和六股铁轨',position:['DKK–DKKDT',183],hour:9.78,weather:'sun',range:288,yaw:.232,pitch:.306,mark:16},
+  {code:'DKK',title:'鱼市的彩色尖顶',detail:'老城咖啡伞后是大圣马丁教堂的四座角塔',hour:15.7,weather:'sun',range:162,yaw:-1.07,pitch:.366,u:-111,v:-117,height:21,mark:17},
+  {code:'DKK',title:'道依茨桥上的电车',detail:'红白相间的 1 号线沿着桥中央驶向对岸',hour:19.34,weather:'sun',range:131,yaw:-.4,pitch:.263,u:-216,v:-158,height:7,mark:19},
+  {code:'DMMP',title:'十一点的木偶',detail:'整点抬头，两层彩偶在市政厅钟楼里相向旋转',hour:11+8/3600,weather:'sun',range:63,yaw:.269,pitch:.202,u:-7,v:-58,height:15,mark:20},
+  {code:'DMH',title:'慕尼黑的车棚',detail:'站台尽头的候车厅和远处的双塔',hour:12.6,weather:'cloud',range:242,yaw:.884,pitch:.459,u:5,v:15,height:10,mark:8},
+  {code:'DMFHM',title:'机场快线',detail:'从航站楼前的露天剖面看地下站台',hour:14.53,weather:'sun',range:237,yaw:.56,pitch:.594,u:1,v:-37,height:7,mark:3},
+  {code:'DRTIT',title:'黑森林初雪',detail:'松林和宽檐农舍旁的蒂蒂湖站',hour:8.51,weather:'snow',range:149,yaw:.563,pitch:.398,v:-16,height:6,mark:18},
+  {code:'DMGP',title:'山下的木阳台',detail:'加米施的屋檐下藏着一排排花箱',hour:11.14,weather:'sun',range:118,yaw:-.544,pitch:.318,v:-22,height:5,mark:18},
+  {code:'D01352',title:'德累斯顿的夜窗',detail:'雨落在新城站的站前街和亮起灯的凸窗上',hour:21.28,weather:'rain',range:158,yaw:.389,pitch:.326,v:-14,height:7,mark:0},
+  {code:'FLE',title:'里尔的玻璃长廊',detail:'法国边境的下沉式高速铁路车站',hour:14.41,weather:'sun',range:198,yaw:.516,pitch:.47,v:-16,height:6,mark:14},
+  {code:'FTH',title:'摩泽尔河畔',detail:'在蒂永维尔等一列开往卢森堡的通勤车',hour:7.63,weather:'sun',range:183,yaw:.474,pitch:.431,v:-18,height:7,mark:2},
+  {code:'HFD',title:'玻璃温室上的欧洲之星',detail:'11:43，酒红色 EST 9340 沿 HSL-Zuid 越过 Bleiswijk 高架桥',position:['HFD–RTD',6119],hour:11+43/60,weather:'sun',range:125,yaw:.66,pitch:.33,mark:16},
+  {code:'HFD',title:'头顶驶过一艘船',detail:'11:38，EST 9340 和 A4 公路从 Ringvaart 运河下方穿过',position:['HFD–RTD',2016],hour:11+38/60,weather:'sun',range:119,yaw:2.21,pitch:.61,height:-2,mark:3}
 )
 const extraBadges=[
   ['border','跨国旅行','乘车越过一处国界'],
@@ -163,7 +191,7 @@ export class Experience {
     }
     if(inside){
       if(this.previousTrain===train)this.book.meters+=Math.max(0,train.meters-this.distance)
-      if(train.atStation)this.arrive(train.from)
+      if(train.calling)this.arrive(train.from)
       if(this.previousTrain===train&&this.lastStation&&train.from.country!==this.lastStation.country)this.stamp('border')
       this.lastStation=train.from
       if(this.book.meters>10000)this.stamp('ride')

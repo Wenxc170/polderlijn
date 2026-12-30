@@ -1,16 +1,21 @@
 import * as T from 'three'
-import {Grid, Rng, dist2, gridKey, hash, smooth, terrain, TAU, type XZ} from '../core/math.ts'
-import {streetsAt} from './roadPlan.ts'
-import {nearHighways,underRoad,type Viaduct} from './highways.ts'
-import {type Station, type Network} from '../core/network.ts'
+import {Rng,dist2,gridKey,hash,smooth,terrain,TAU,ll} from '../core/math.ts'
+import {type Mouth} from './roadSpace.ts'
+import {access} from './access.ts'
+import {Neighbourhood,lot,step} from './neighbourhood.ts'
+import {residentialBlock,roadsideLots} from './germanNeighbourhood.ts'
+import {deadEndSign} from './germanRoads.ts'
+import type {Network} from '../core/network.ts'
 import type {CameraRig} from '../view/camera.ts'
-import {type Geography, regionAt, wood} from './geography.ts'
+import {type Geography, wood} from './geography.ts'
 import {Batch, Instances, release, modelMat, canStreamBuild, recordStreamBuild, type Pt} from './kit.ts'
 import {prefab} from './props.ts'
-import {Grachten,ringLand} from './grachten.ts'
+import {Grachten} from './grachten.ts'
 import {barn,cow,foliage,hayroll,midrise,terrace,windRotor,blockFace,sapling,houseTypes} from './hamlets.ts'
+import {germanCount,wohnhaus} from './germanHomes.ts'
+import {germany} from '../data/region.ts'
+const shapes=houseTypes+(germany?germanCount:0)
 
-const step=224,lot=step/4
 const leaves=[0x679742,0x568742,0x84a146,0x6a9b45,0x519253,0x90a93b,0x89a443,0x749a3e]
 const pine=[0x47845c,0x2f7351,0x417751,0x5e8956,0x34715a]
 const woods=Array.from({length:4},(_,i)=>prefab('grove'+i,()=>foliage(i)))
@@ -19,94 +24,41 @@ const cows=prefab('cow',cow),hay=prefab('hay',hayroll),rotor=prefab('far-turbine
 type Rotor={x:number,y:number,z:number,angle:number,init:number,speed:number}
 type House={matrix:T.Matrix4,key:number}
 type Cell={x:number,z:number,root:T.Group,rotors:Rotor[],homes:House[],plants:[T.InstancedMesh,number][],touched:number,near?:T.Mesh,empty:boolean}
-type Site={x:number,z:number,power:number,st:Station,city:boolean}
 const lotStone=0x999783
-const bridgeClear=(st:Station,x:number,z:number,r:number)=>{
-  const c=st.coords(x,z)
-  const u=c.u,v=c.v
-  if(st.code==='ASD'&&ringLand(u,v,r))return false
-  if((st.code==='SHL'||st.code==='BFBNL')&&Math.abs(u+(st.code==='BFBNL'?84:0))<286+r&&Math.abs(v)<252+r)return false
-  if(['ZVT','BLZS','BFSD','BFBK'].includes(st.code)&&Math.abs(u)<224+r&&Math.abs(v)<223+r)return false
-  if(st.code==='LPFK'&&Math.abs(u)<125+r&&Math.abs(v)<168+r)return false
-  if(st.code==='BFNR'&&Math.abs(u)<143+r&&v<-48&&v>-152-r)return false
-  if((st.code==='LCLV'||st.code==='LBU'||st.code==='LWB')&&Math.abs(u)<107+r&&v>-122-r&&v<72+r)return false
-  if((st.code==='HIL'||st.code==='ZZS')&&Math.abs(u)<145+r&&Math.abs(v)<148+r)return false
-  if(['VS','EKZ','STV','HLGH','HDR'].includes(st.code)&&Math.abs(u)<162+r&&Math.abs(v)<156+r)return false
-  if(st.canal||st.urban){
-    const limit=(st.code==='RTD'||st.code==='SDM')?186:106
-    if(u>-174-r&&u<149+r&&v>-limit-r&&v<83+r)return false
-    if(st.canal&&Math.abs(u-95)<39+r&&Math.abs(v)<180+r)return false
-  }else if(Math.abs(u)<110+r&&Math.abs(v)<72+r)return false
-  return true
-}
 const heightAt=(x:number,z:number,dy:number):Pt=>[x,terrain(x,z)+dy,z]
 
-class LandParcel {
-  net:Network
-  geo:Geography
+export class LandParcel extends Neighbourhood {
   b=new Batch()
   fine=new Batch()
   water=new Batch()
-  spots:Site[]=[]
-  approachGrid?:Grid<XZ>
-  bridges:Viaduct[]
   trees=woods.map(g=>new Instances(g))
   cattle=new Instances(cows)
   bales=new Instances(hay)
   rotors:Rotor[]=[]
   homes:House[]=[]
+  reserved:{x:number,z:number}[]=[]
   r:Rng
   x:number
   z:number
-  reg:ReturnType<typeof regionAt>
   density:number
   wet:boolean
   forest:boolean
   hill:boolean
   windfarm:boolean
   constructor(ix:number,iz:number,net:Network,geo:Geography){
-    this.net=net;this.geo=geo
+    const x=(ix+.5)*step,z=(iz+.5)*step
+    super(net,geo,x,z)
     this.x=ix*step;this.z=iz*step
     this.r=new Rng(hash(ix+iz*65536))
-    const x=this.x+step*.5,z=this.z+step*.5
-    this.bridges=nearHighways(net,x,z,217)
-    this.reg=regionAt(x,z)
-    this.wet=['flevo','fries','noord','gron','delta','bulb','flCoast','scheldt'].includes(this.reg)
-    this.forest=['vel','east','brab','ardennes','luxe'].includes(this.reg)
-    this.hill=['hills','ardennes','luxe','minette','walloon','moselle'].includes(this.reg)
+    this.wet=['flevo','fries','noord','gron','delta','bulb','flCoast','scheldt','deCoast'].includes(this.reg)
+    this.forest=['vel','east','brab','ardennes','luxe','harz','black','forest','alps','bayern'].includes(this.reg)
+    this.hill=['hills','ardennes','luxe','minette','walloon','moselle','harz','black','alps','forest','rhein'].includes(this.reg)
     this.windfarm=this.wet&&this.reg!=='bulb'&&hash(Math.floor(ix/4)*7919+iz)%6===0
     this.density=wood(x,z)*1.13+this.r.range(-.06,.24)
-    this.net.stationGrid.visit(x,z,1060,st=>{
-      const city=st.urban||st.canal
-      const power=st.code==='ASD'?769:st.rank===3?647:city?432:['dam','rand','rot','hague','brux','scheldt'].includes(this.reg)?279:183
-      if(dist2(st,{x,z})<(power+317)**2)this.spots.push({x:st.x,z:st.z,power,st,city})
-      if((x-st.x)**2+(z-st.z)**2>469**2)return
-      for(const e of st.edges)for(const plan of streetsAt(this.net,this.geo,e)){
-        for(const {nodes,first,last} of plan.runs){
-          const a=st===e.a?first:Math.max(first,last-56)
-          const b=st===e.a?Math.min(last,first+56):last
-          for(let i=a;i<=b;i++){
-            const p=nodes[i]
-            if(Math.abs(x-p.x)>213||Math.abs(z-p.z)>213)continue
-            this.approachGrid??=new Grid<XZ>(41)
-            this.approachGrid.insert(p.x,p.z,p)
-          }
-        }
-      }
-    })
   }
   valid(x:number,z:number,margin:number,rail=10){
-    if(!this.geo.dry(x,z))return false
-    for(const b of this.bridges)if(underRoad(b,x,z,margin))return false
-    for(const site of this.spots){
-      if((x-site.x)**2+(z-site.z)**2<((site.st.code==='ASD'?534:343)+margin)**2&&!bridgeClear(site.st,x,z,margin))return false
-    }
-    if(!this.net.clear(x,z,margin+Math.max(rail,28)))return false
-    let ok=true
-    this.approachGrid?.visit(x,z,margin+8,p=>{
-      if((x-p.x)**2+(z-p.z)**2<(margin+6.47)**2+18)ok=false
-    })
-    return ok
+    if(this.reserved.some(a=>(a.x-x)**2+(a.z-z)**2<(margin+9.63)**2))return false
+    return super.valid(x,z,margin,rail)
   }
   quadrant(x:number,z:number,w:number,d:number,rail=10){
     if(!this.valid(x,z,Math.max(w,d),rail))return false
@@ -114,15 +66,6 @@ class LandParcel {
       if(!this.geo.dry(x+a*w,z+k*d))return false
     }
     return true
-  }
-  town(x:number,z:number){
-    let rate=0
-    for(const site of this.spots){
-      const d=Math.hypot(x-site.x,z-site.z)
-      const scale=site.city?1:.68
-      rate=Math.max(rate,scale*(1-smooth(site.power*.53,site.power*1.19,d)))
-    }
-    return rate
   }
   tree(x:number,z:number,size=1,kind=0,free=false) {
     if(!free&&!this.valid(x,z,2.7,11))return
@@ -147,42 +90,37 @@ class LandParcel {
     const p=(i:number,j:number)=>heightAt(x+i*w*.5,z+j*d*.5,lift)
     b.face(p(-1,1),p(1,1),p(1,-1),p(-1,-1),c)
   }
-  // Render each grid edge once, shared by the blocks on both sides. The
-  // same 56 m grid is used by the distant pavement shader. A street must
-  // have a safe, continuous footprint all the way to its next junction.
   streets(){
-    const edges=new Map<number,boolean>(),{x,z,b,fine}=this
-    const edge=(u:number,v:number,across:number)=>{
-      const key=2*(u-x+16*(v-z))+across,cached=edges.get(key)
-      if(cached!==undefined)return cached
-      const dx=1-across,dz=across
-      const t=this.town(u+dx*28,v+dz*28)
-      let ok=t>.215
-      if(t<.68&&across&&Math.abs(Math.round(u/lot))%2)ok=false
-      for(let d=0;ok&&d<=lot;d+=8){
-        const X=u+dx*d,Z=v+dz*d
-        ok=this.valid(X,Z,5.6)&&this.geo.dry(X+4.6*dz,Z-4.6*dx)&&this.geo.dry(X-4.6*dz,Z+4.6*dx)
+    const {x,z,b,fine}=this
+    this.prepare(x+step/2,z+step/2)
+    const entries:Mouth[]=[]
+    if(this.deutsch){
+      for(let i=-1;i<=5;i++)for(let j=-1;j<=5;j++){
+        if(i>=0&&i<4&&j>=0&&j<4)continue
+        const u=x+i*lot,v=z+j*lot,arms=this.directions(u,v)
+        if(!arms.some(Boolean)||arms.every(Boolean))continue
+        const mouth=this.junction(u,v,arms)
+        if(mouth)entries.push(mouth)
       }
-      edges.set(key,ok)
-      return ok
     }
-    const directions=(u:number,v:number)=>[edge(u,v,0),edge(u,v,1),edge(u-lot,v,0),edge(u,v-lot,1)]
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const u=x+i*lot,v=z+j*lot
-      const arms=directions(u,v),count=arms.filter(Boolean).length
+      const arms=this.directions(u,v),count=arms.filter(Boolean).length
       if(!count)continue
-      if(count===1){
-        const k=arms.indexOf(true)
-        const du=k===0?1:k===2?-1:0,dv=k===1?1:k===3?-1:0
-        if(directions(u+du*lot,v+dv*lot).filter(Boolean).length===1)continue
+      const k=arms.indexOf(true)
+      const du=k===0?1:k===2?-1:0,dv=k===1?1:k===3?-1:0
+      const mouth=count<4&&this.junction(u,v,arms)
+      if(count===1&&!mouth){
         if(this.level(u,v,4.1,4.1,.166)){
           b.cylinder(u,terrain(u,v)+.006,v,4.876,.213,0xb4ab96,4.876,12)
           b.cylinder(u,terrain(u,v)+.023,v,3.757,.278,0x616967,3.757,12)
           for(const k of [-1,1])fine.box(u-3*du+k*dv,terrain(u,v)+.534,v-3*dv+k*du,.189,.817,.188,0x36474b)
+          if(this.deutsch)deadEndSign(fine,u-1.97*du+3.69*dv,terrain(u,v)+.11,v-1.97*dv-3.69*du,Math.atan2(-du,dv))
         }else this.pave(b,u,v,6.4,6.4,.159,0x747268)
       }else{
         this.pave(b,u,v,9.62,9.62,.071,0xb9b09e)
         this.pave(b,u,v,6.24,6.24,.154,0x596467)
+        if(mouth){entries.push(mouth);access(b,fine,mouth)}
       }
       for(let axis=0;axis<=1;axis++){
         if(!arms[axis])continue
@@ -199,12 +137,13 @@ class LandParcel {
         if(count>2)for(let k=-3;k<=3;k++)slab(5.614,.78*k,1.911,.377,.211,0xece4d0,true)
       }
     }
+    this.entries=entries
   }
   cityBlock(x:number,z:number,power:number){
     const {b,r}=this
-    const big=['dam','rot','hague','rand','air','flevo','brux','scheldt'].includes(this.reg)
-    const high=big&&power>.45&&r.chance(this.reg==='dam'?.086:.327)
-    if(high&&this.quadrant(x,z,26.6,25.6)&&this.level(x,z,26.6,25.6,.47)){
+    const big=['dam','rot','hague','rand','air','flevo','brux','scheldt','berlin','ruhr','elbe'].includes(this.reg)
+    const high=big&&power>(this.deutsch?.76:.45)&&r.chance(this.deutsch?.129:this.reg==='dam'?.086:.327)
+    if(high&&(!this.deutsch||this.nearStreet(x,z,28.5))&&this.quadrant(x,z,26.6,25.6)&&this.level(x,z,26.6,25.6,.47)){
       const y=terrain(x,z)
       b.box(x,y-.22,z,45.8,.68,45.8,lotStone,0,false)
       const h=r.int(5,Math.ceil(8+12*power))
@@ -213,26 +152,29 @@ class LandParcel {
       this.hedge(x,z+21,44,0,1,.89)
       return
     }
+    if(this.deutsch)return residentialBlock(this,x,z,power)
     const suburb=power<.54||this.reg==='noord'||this.reg==='fries'||this.hill||this.reg==='bulb'
     const flemish=['brux','scheldt','flemish','flCoast'].includes(this.reg)
     const transpose=hash(Math.floor(x/148)+Math.floor(z/156)*1139)%5<2
+    const width=7.6
     const longitudinal=transpose?z:x,lateral=transpose?x:z
     const xy=(a:number,b:number):[number,number]=>transpose?[b,a]:[a,b]
     const waterway=!this.hill&&(this.reg==='dam'||this.reg==='scheldt')&&Math.floor(lateral/lot)%3===0
     for(const k of [-1,1]){
       const row=lateral+15*k
       for(let j=0;j<6;j++){
-        const [px,pz]=xy(longitudinal-19+j*7.6,row)
-        if(!this.quadrant(px,pz,...xy(5,8),12))continue
+        const [px,pz]=xy(longitudinal-22.8+(j+.5)*width,row)
+        if(!this.quadrant(px,pz,...xy(width*.5+1.2,8),12))continue
         const y=terrain(px,pz)
-        this.pave(b,px,pz,...xy(7.62,17.21),.077,lotStone)
-        if(r.chance(.79+power*.16)&&this.level(px,pz,...xy(3.7,5.4),.568)){
+        this.pave(b,px,pz,...xy(width+.02,17.21),.077,lotStone)
+        if(r.chance(.79+power*.16)&&this.level(px,pz,...xy(width*.486,5.4),.568)){
           const key=r.int(0,5)+(this.hill?12:flemish&&!suburb?18:suburb?0:6)
           const angle=(k===1?Math.PI:0)+(transpose?Math.PI/2:0)
-          this.homes.push({key,matrix:new T.Matrix4().makeRotationY(angle).setPosition(px,y,pz)})
+          const matrix=new T.Matrix4().makeRotationY(angle).setPosition(px,y,pz)
+          this.homes.push({key,matrix})
         }
         else this.tree(px,pz,1.5,0,true)
-        if(r.chance(.64))this.tree(...xy(longitudinal-18.2+j*7.6,row-k*7.88),.82,0,true)
+        if(r.chance(.64))this.tree(...xy(longitudinal-22+(j+.5)*width,row-k*7.88),.82,0,true)
       }
     }
     // Interior courtyards and canals stay inside the outer kerbs. Never
@@ -280,6 +222,9 @@ class LandParcel {
     }
   }
   farm(x:number,z:number){
+    // Along German through roads the farm generator reserves its own
+    // forecourt and driveway. Keep free-standing farms for distant fields.
+    if(this.deutsch&&!this.roads.free(x,z,122))return
     if(!this.quadrant(x,z,19,15,22))return
     const b=this.b,r=this.r
     const y=terrain(x,z)
@@ -300,6 +245,43 @@ class LandParcel {
     b.box(x,y+h,z-1.07,2.24,2.08,5.087,0xf7f7ef)
     b.box(x,y+h+1.21,z-2.37,.34,.37,.37,0xff5532,-2.05)
     this.rotors.push({x,y:y+h,z:z+1.84,angle:0,init:r.next()*TAU,speed:r.range(.49,.56)})
+  }
+  // Multi-span Venlo glasshouses under the Bleiswijk high line.
+  // Keep the roof silhouette at distance, the glazing bars only up close.
+  glasshouse(x:number,z:number){
+    if(!this.quadrant(x,z,24,22,18))return false
+    const b=this.b,g=this.fine,y=terrain(x,z)
+    const shade=this.r.pick([0x9fbfc2,0x9cbfc7,0x92b3ae,0x86b0b9])
+    const light=this.r.chance(.24)?.25:0
+    const rim=0xd6dcd2
+    b.at(x,y,z,0,()=>{
+      b.box(0,.03,0,44,.56,40,0xb1b3a1,0,false)
+      b.box(0,2.14,0,43.6,3.92,39,0x79a5a2,light,false)
+      for(let row=-2;row<=2;row++){
+        const d=row*7.8
+        for(const k of [-1,1]){
+          const i=21.8*k
+          b.face([-i,4.1,d+3.9*k],[i,4.1,d+3.9*k],[i,5.66,d],[-i,5.66,d],k>0?shade:0xc7d7d2,light)
+          b.face([i,4.1,d-3.9*k],[i,5.66,d],[i,4.1,d+3.9*k],null,shade,light)
+        }
+        b.box(0,5.67,d,43.78,.14,.22,rim,0,false)
+      }
+    })
+    g.at(x,y,z,0,()=>{
+      for(let m=-5;m<=5;m++){
+        const u=m*4.36
+        for(const k of [-1,1]){
+          g.box(u,2.21,19.51*k,.108,3.98,.11,rim)
+          g.box(21.8*k,2.21,m*3.9,.12,3.98,.12,rim)
+          for(let j=-2;j<=2;j++)g.beam([u,4.12,j*7.8+3.9*k],[u,5.69,j*7.8],.095,rim)
+        }
+      }
+      for(const k of [-1,1]){
+        g.box(0,3.76,19.51*k,43.6,.11,.14,rim)
+        g.box(21.83*k,1.73,0,.19,3.42,3.76,0x456474)
+      }
+    })
+    return true
   }
   drainage(x:number,z:number){
     // Shallow ditches have the same animated surface as navigable canals.
@@ -322,20 +304,25 @@ class LandParcel {
   }
   create(ix:number,iz:number,material:T.Material,frame:number){
     const {r,x,z}=this
+    const {lon,lat}=ll(x+step/2,z+step/2)
+    const glass=lat>51.996&&lat<52.066&&lon>4.485&&lon<4.581
     const meadow=this.wet||this.hill
     const grove=r.chance(.17+this.density*.77)
-    const canal=meadow&&!this.hill&&r.chance(.82)||!this.hill&&!this.forest&&r.chance(.48)
+    const canal=this.deutsch?this.reg==='deCoast'&&r.chance(.249):
+      meadow&&!this.hill&&r.chance(.82)||!this.hill&&!this.forest&&r.chance(.48)
     if(this.spots.length)this.streets()
+    if(this.deutsch)roadsideLots(this)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const X=x+(i+.5)*lot,Z=z+(j+.5)*lot
       const town=this.town(X,Z)
-      const built=town>.215
+      const built=town>.215||this.deutsch&&town>.068&&this.nearStreet(X,Z,28.5)
       if(built){
-        if(r.chance(this.hill?.59:this.reg==='bulb'?.38:Math.min(.984,town+.37)))this.cityBlock(X,Z,town)
+        if(this.deutsch||r.chance(this.hill?.59:this.reg==='bulb'?.38:Math.min(.984,town+.37)))this.cityBlock(X,Z,town)
         else if(this.quadrant(X,Z,22,22))this.hedge(X-16,Z,33,Math.PI*.5,1,1.064)
         continue
       }
       if(canal&&(j===0||j===2&&this.wet))this.drainage(X,Z-25.7)
+      if(glass&&r.chance(.63)&&this.glasshouse(X,Z))continue
       const large=grove&&r.chance(.28+this.density*.7)&&!this.windfarm
       if(large){
         const n=r.int(19,52)*(.66+this.density)
@@ -387,10 +374,11 @@ export class Countryside {
     this.rotors.castShadow=true
     this.rotors.count=0
     s.add(this.rotors)
-    for(let i=0;i<2*houseTypes;i++){
-      const far=i>=houseTypes
-      const geo=prefab('town'+i,()=>blockFace(i%houseTypes,far))
-      const h=new T.InstancedMesh(geo,modelMat,far?2048:512)
+    for(let i=0;i<2*shapes+(germany?germanCount:0);i++){
+      const mid=i>=2*shapes,far=!mid&&i>=shapes,key=mid?i-2*shapes+houseTypes:i%shapes
+      const geo=key<houseTypes?prefab('town'+(far?houseTypes+key:key),()=>blockFace(key,far)):
+        prefab((mid?'mid-de:':far?'far-de:':'de:')+(key-houseTypes),()=>wohnhaus(key-houseTypes,mid?'middle':far))
+      const h=new T.InstancedMesh(geo,modelMat,key>=houseTypes?far?580:198:far?2048:512)
       h.instanceMatrix.setUsage(T.DynamicDrawUsage)
       h.frustumCulled=false;h.castShadow=!far;h.receiveShadow=!far;h.count=0
       s.add(h);this.housing.push(h)
@@ -449,7 +437,8 @@ export class Countryside {
           // Include an apron behind the eye for shadows and canal reflections.
           if(dst>148**2&&!this.frustum.intersectsSphere(this.lot))continue
           const small=d>648||dst>(quality===0?168:quality===1?249:342)**2
-          const mesh=this.housing[small?key+houseTypes:key]
+          const mid=!small&&key>=houseTypes&&((v.x-camera.position.x)**2+(v.z-camera.position.z)**2+(v.y-camera.position.y)**2>(quality===2?149:97)**2)
+          const mesh=this.housing[mid?2*shapes+key-houseTypes:small?key+shapes:key]
           if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,flatten?this.reduced.copy(matrix).scale(this.shrink):matrix)
         }
         if(cell.near)cell.near.visible=u.d<(quality===0?196:387)**2&&d<660

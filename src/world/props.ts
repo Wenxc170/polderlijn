@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { wohnhaus } from './germanHomes.ts'
 import type { Simulation } from '../core/sim.ts'
 import { Rng, TAU, mod, mix, clamp } from '../core/math.ts'
 import { Batch, Instances, modelMat, shade, shared, DETAIL_LAYER, type Pt, type Pair } from './kit.ts'
@@ -48,7 +49,7 @@ function stoppingDistance(t:number,m:Moving,stop:Stop){
 }
 export class Props {
   pool=new Map<string,Instances>()
-  private people:{mesh:T.InstancedMesh,high:T.BufferGeometry,low:T.BufferGeometry}[]=[]
+  private levels:{mesh:T.InstancedMesh,high:T.BufferGeometry,low:T.BufferGeometry}[]=[]
   moving=new Map<string,{geo:T.BufferGeometry;items:Moving[];mesh?:T.InstancedMesh}>()
   wheels:{objet:T.Object3D;speed:number;init:number}[]=[]
   updates:((sim:Simulation)=>void)[]=[]
@@ -58,7 +59,7 @@ export class Props {
   stands?:(key:string,x:number,z:number,w:number,d:number,a:number)=>boolean
   plot?:(x:number,z:number,r:number)=>boolean
   roadRange?:(start:number,end:number,z:number,angle:number,r:number)=>[number,number]
-  connects?:(u:number,v:number,angle:number)=>'through'|'foot'|undefined
+  connects?:(u:number,v:number,angle:number)=>'through'|'foot'|'quay'|undefined
   avenues:{lo:number,hi:number,z:number,y:number,left:boolean,right:boolean}[]=[]
   bank?:(start:number,end:number,z:number,angle:number,w:number)=>[number,number]
   constructor(root:T.Group,seed:string|number){this.root=root;this.rng=new Rng(seed)}
@@ -75,14 +76,19 @@ export class Props {
     if(!this.moving.has(key))this.moving.set(key,{geo:prefab(key,make),items:[]})
     this.moving.get(key)!.items.push({start,end,across,rise,angle,speed,offset,head:speed>0?0:Math.PI,sway,foot,stop})
   }
-  private crowd(mesh:T.InstancedMesh,key:string){
+  private registerDetail(mesh:T.InstancedMesh,key:string){
+    if(key.startsWith('de:')){
+      const low=prefab('mid-'+key,()=>wohnhaus(+key.slice(3),'middle'))
+      this.levels.push({mesh,low,high:mesh.geometry})
+      return
+    }
     const id=Number(key.match(/^(?:local|person)(\d+)$/)?.[1])
     if(!Number.isInteger(id))return
     const low=prefab('crowd'+id,()=>person(id,true))
-    this.people.push({mesh,low,high:mesh.geometry})
+    this.levels.push({mesh,low,high:mesh.geometry})
   }
   detail(near:boolean){
-    for(const batch of this.people)batch.mesh.geometry=near?batch.high:batch.low
+    for(const batch of this.levels)batch.mesh.geometry=near?batch.high:batch.low
   }
   complete(){
     for(const [k,p] of this.pool){
@@ -91,14 +97,14 @@ export class Props {
       if(m){
         m.name=k
         if(!cast)m.layers.set(DETAIL_LAYER)
-        this.crowd(m,k)
+        this.registerDetail(m,k)
       }
     }
     for(const part of this.indoor)part.layers.set(DETAIL_LAYER)
     for(const [key,group] of this.moving){
       const o=group.mesh=new T.InstancedMesh(group.geo,group.items[0].foot?walkingMat:modelMat,group.items.length)
       o.castShadow=true;o.receiveShadow=true
-      o.name=key;this.crowd(o,key)
+      o.name=key;this.registerDetail(o,key)
       const box=new T.Box3(),p=new T.Vector3()
       for(const f of group.items){
         const c=Math.cos(f.angle),s=Math.sin(f.angle)
@@ -149,14 +155,21 @@ export class Props {
   lamp(x:number,y:number,z:number,angle=0){
     this.place('lamp',lamp,x,y,z,angle)
   }
-  traffic(start:number,end:number,z:number,y:number,angle=0,n=8,through=false){
+  // Bespoke plazas have their own paving but can share the timed cars
+  // of both connecting roads, even when the harbour faces the other way.
+  plaza(lo:number,hi:number,z:number,y:number,n:number){
+    const left=this.connects?.(lo,z,0)==='through',right=this.connects?.(hi,z,0)==='through'
+    if(left||right)this.avenues.push({lo,hi,z,y,left,right})
+    this.traffic(lo,hi,z,y,0,n,left||right)
+  }
+  traffic(start:number,end:number,z:number,y:number,angle=0,n=8,through=false,german=false){
     const s=this.rng
     for(const dir of [-1,1]){
       const speed=dir*s.range(5.1,8.6)
       for(let j=0;j<n;j++){
         const index=s.int(0,6)
         const phase=(j+s.range(.03,.6))*(end-start)/n
-        if(!through)this.animate('auto'+index,()=>car(index),start,end,z+dir*1.56,y,angle,speed,phase)
+        if(!through)this.animate((german?'da':'auto')+index,()=>car(index,german),start,end,z+dir*1.56,y,angle,speed,phase)
       }
     }
   }
@@ -384,7 +397,7 @@ export function lamp(){
   b.orb(0,4.752,0,.095,.117,.095,0x263b3b,5,3)
   return b
 }
-export function car(id:number){
+export function car(id:number,german=false){
   const b=new Batch(),c=[0xf9e9d2,0xc94431,0x3f85af,0xf8bd21,0xa5a69d,0x25445a,0xf5f4ed][id]
   b.box(0,.627,0,3.89,.83,1.693,c)
   b.box(-.153,1.16,0,2.45,.69,1.553,0x263e50)
@@ -399,7 +412,11 @@ export function car(id:number){
     b.box(1.972,.822,s*.55,.061,.217,.42,0xffffe5,-1.7)
     b.box(-1.968,.843,s*.56,.071,.213,.416,0xff361c,-1.4)
   }
-  b.box(1.963,.579,0,.072,.182,.54,0xf8bc22)
+  if(german)for(const side of [-1,1]){
+    b.box(side*1.961,.574,0,.071,.168,.552,0xf6f5e9)
+    b.box(side*2.002,.575,side*.243,.012,.163,.066,0x184290)
+  }
+  else b.box(1.963,.579,0,.072,.182,.54,0xf8bc22)
   return b
 }
 // The city tours use low-profile glass roofs to pass under masonry arches.

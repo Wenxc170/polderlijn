@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { landforms, marsh, waterways, dikes } from '../data/coast.ts'
-import {stationData as data, benelux, countries, centre} from '../data/region.ts'
+import {stationData as data, benelux, germany, de, german, countries, centre} from '../data/region.ts'
+import {states} from '../data/germany.ts'
 import {southernOutline, southernWater} from '../data/basins.ts'
-import { KM, ll, project, smooth, type XZ } from '../core/math.ts'
+import { KM, germanTerrain,terrain, ll, project, smooth, type XZ } from '../core/math.ts'
 import type { Station } from '../core/network.ts'
 
-export const mapWidth=(benelux?375:302)*KM, mapDepth=(benelux?510:342)*KM
-export const mapX=benelux?-6000:0,mapZ=benelux?15000:0
+export const mapWidth=(germany?960:benelux?375:302)*KM,mapDepth=(germany?960:benelux?510:342)*KM
+export const mapX=germany?45568:benelux?-6000:0,mapZ=germany?21504:benelux?15000:0
 // A handful of waterside yards have deliberately enlarged beaches and ferry
 // slips. Each bearing is the outward normal, measured from east toward south.
 export const landings:Record<string,[number,number,number]>={
@@ -23,9 +24,9 @@ export function parse(path:string):XZ[] {
 }
 export class Geography {
   land:Uint8Array
-  size=3072
-  depth=benelux?4096:3478
-  mask:T.CanvasTexture
+  size=germany?4608:3072
+  depth=germany?4608:benelux?4096:3478
+  mask:T.DataTexture
   constructor(){
     const image=document.createElement('canvas')
     image.width=this.size;image.height=this.depth
@@ -40,7 +41,7 @@ export class Geography {
       g.beginPath()
       for(const p of a)g.lineTo(p.x,p.z)
       if(stroke){
-        g.lineWidth=stroke*KM
+        g.lineWidth=Math.max(stroke*KM,germany?48:0)
         g.stroke()
       }else{
         g.closePath()
@@ -63,6 +64,13 @@ export class Geography {
     }
     g.fillStyle='#ff8600'
     for(const path of southernOutline)draw(path)
+    if(de){
+      // The high end of green is free above the dyke code (0xda).
+      // Preserve the same red coverage for all water and bridge tests.
+      g.strokeStyle=g.fillStyle='#fffc00'
+      for(const path of de.land.land){draw(path);draw(path,.41)}
+      g.fillStyle='#ff8600'
+    }
     // Cover rasterisation seams along adjoining country boundaries.
     if(benelux){
       g.strokeStyle='#ff8600'
@@ -71,9 +79,11 @@ export class Geography {
     for(const path of landforms)draw(path)
     g.fillStyle='#000'
     for(const path of marsh)draw(path)
+    if(de)for(const path of de.land.lakes)draw(path)
     g.strokeStyle='#000'
     for(const [width,path] of waterways)draw(path,width)
     for(const [width,path] of southernWater)draw(path,width)
+    if(de)for(const [width,path] of de.land.rivers)draw(path,width)
     g.strokeStyle='#ffda00'
     for(const [w,path] of dikes)draw(path,w)
     // Retaining walls under quays and railway yards. A single mask drives both
@@ -81,9 +91,21 @@ export class Geography {
     g.fillStyle='#ff8600'
     for(const [code,station] of Object.entries(data)){
       const {x,z}=project(...centre(code,station))
+      g.fillStyle=de&&station[4]==='DE'?'#fffc00':'#ff8600'
       g.beginPath()
       g.arc(x,z,+station[3]>=2?169:115,0,Math.PI*2)
       g.fill()
+    }
+    if(de){
+      // At 40 m per texel the two station foundations otherwise close the
+      // Rhine completely. Blend the two larger bends into the city quays.
+      const a=project(...centre('DKK',data.DKK)),b=project(...centre('DKKDT',data.DKKDT))
+      const x=(a.x+b.x)*.5,z=(a.z+b.z)*.5
+      g.fillStyle='#fffc00';g.fillRect(x-227,z-405,430,724)
+      g.strokeStyle='#000';g.lineWidth=135
+      g.beginPath()
+      for(const [u,v]of [[92,-497],[16,-365],[-3,-207],[0,0],[2,174],[26,320],[43,426]])g.lineTo(x+u,z+v)
+      g.stroke()
     }
     for(const [code,[angle,bearing,dist]] of Object.entries(landings)){
       const row=data[code as keyof typeof data],pos=project(...centre(code,row))
@@ -103,27 +125,36 @@ export class Geography {
       g.closePath();g.fill()
       g.restore()
     }
-    const pixels=g.getImageData(0,0,this.size,this.depth)
-    const rgba=pixels.data
+    // Keep the readback itself as the atlas. This avoids writing the entire
+    // image back to a second canvas buffer before the WebGL texture upload.
+    const rgba=new Uint8Array(g.getImageData(0,0,this.size,this.depth).data.buffer)
+    image.width=0
     // Preserve the land and dyke channels. Blue carries a coarse density
     // field for the next level of detail, never the water decision.
     for(const [code,row] of Object.entries(data)){
       const p=project(...centre(code,row))
       const X=((p.x-mapX)/mapWidth+.5)*this.size,Z=((p.z-mapZ)/mapDepth+.5)*this.depth
-      const r=[14,22,41,65][+row[3]]
-      for(let j=Math.floor(Z-r);j<=Z+r;j++)for(let i=Math.floor(X-r);i<=X+r;i++){
-        const k=(j*this.size+i)*4+2
-        const weight=1-smooth(.23*r,r,Math.hypot(i-X,j-Z))
-        if(rgba[k]<251*weight)rgba[k]=Math.round(251*weight)
+      const r=[14,22,41,65][+row[3]]*(germany?.616:1)
+      const r2=r*r,i0=Math.ceil(X-r),i1=Math.floor(X+r)
+      for(let j=Math.ceil(Z-r);j<=Z+r;j++){
+        const dz=(j-Z)**2
+        for(let i=i0,k=(j*this.size+i0)*4+2;i<=i1;i++,k+=4){
+          const d2=(i-X)**2+dz
+          if(d2>=r2||rgba[k]>=251)continue
+          const level=251*(1-smooth(.23*r,r,Math.sqrt(d2)))
+          if(rgba[k]<level)rgba[k]=Math.round(level)
+        }
       }
     }
-    g.putImageData(pixels,0,0)
     const total=this.size*this.depth
     const land=this.land=new Uint8Array(total)
     for(let idx=0;idx<total;idx++)land[idx]=rgba[idx*4]
-    this.mask=new T.CanvasTexture(image)
-    this.mask.flipY=false
-    this.mask.anisotropy=4
+    const mask=this.mask=new T.DataTexture(rgba,this.size,this.depth)
+    mask.magFilter=T.LinearFilter
+    mask.minFilter=T.LinearMipmapLinearFilter
+    mask.generateMipmaps=true
+    mask.anisotropy=4
+    mask.needsUpdate=true
   }
   dry(x:number,z:number) {
     const X=((x-mapX)/mapWidth+.5)*this.size-.5,Z=((z-mapZ)/mapDepth+.5)*this.depth-.5
@@ -139,6 +170,8 @@ export const regions={
   hills:'南林堡丘陵', maas:'马斯河谷', flevo:'弗莱福兰新圩田', brab:'北布拉班特', coast:'北海沙丘', air:'史基浦机场'
   ,flemish:'弗兰德斯',brux:'布鲁塞尔',scheldt:'斯海尔德河口',flCoast:'西弗兰德斯海岸',
   walloon:'瓦隆河谷',ardennes:'阿登山地',luxe:'卢森堡高地',minette:'红土地矿区',moselle:'摩泽尔河谷'
+  ,berlin:'柏林都市圈',harz:'哈尔茨山',deCoast:'北海与波罗的海沿岸',plain:'北德平原',ruhr:'鲁尔工业区',
+  rhein:'莱茵河谷',elbe:'易北河谷',forest:'德国中部山地',black:'黑森林',bayern:'多瑙河谷',alps:'阿尔卑斯山麓'
 }
 export type Region=keyof typeof regions
 const rings=southernOutline.map(parse)
@@ -152,6 +185,19 @@ function inside(x:number,z:number,vertices:XZ[]){
 }
 export function regionAt(x:number,z:number):Region {
   const {lon:a,lat:b}=ll(x,z)
+  if(germany&&germanTerrain(x,z)){
+    if(b>53.87)return 'deCoast'
+    if(a>12.77&&a<14.024&&b>52.16&&b<52.86)return 'berlin'
+    if(a>10.02&&a<11.35&&b>51.48&&b<52.05)return 'harz'
+    if(a<8.03&&b>51.165&&b<51.77)return 'ruhr'
+    if(b>52.07)return 'plain'
+    if(b<48.056&&a>9.1)return 'alps'
+    if(b<49.15&&a<8.76)return 'black'
+    if(a>12.07&&b>50.72)return 'elbe'
+    if(a<8.46&&b>49.12)return 'rhein'
+    if(b<49.7)return 'bayern'
+    return 'forest'
+  }
   if(benelux&&b<51.53){
     if(b<50.21&&a>5.65&&inside(x,z,rings[1])){
       if(b<49.576&&a<6.09)return 'minette'
@@ -204,13 +250,31 @@ export const chinese:Record<string,string>={
   ASDZ:'阿姆斯特丹南',HVS:'希尔弗瑟姆',ALM:'阿尔梅勒',HRL:'海尔伦',RSD:'罗森达尔',VL:'芬洛',VK:'法尔肯堡',EMN:'埃门',
   ED:'埃德瓦赫宁恩',DDR:'多德雷赫特',RM:'鲁尔蒙德',HGL:'亨厄洛',HN:'霍伦',EDN:'艾斯登',UTM:'铁路博物馆',STV:'斯塔福伦',
 }
+if(german)Object.assign(chinese,german.chinese)
 export function regionName(st:Station) {
-  if(st.country==='DE'||st.country==='FR')return countries[st.country]+' · 国际接续站'
+  if(st.country==='DE'&&germany)return (states[st.state]||'德国')+' · '+regions[regionAt(st.x,st.z)]
+  if(['FR','DE','AT','CH'].includes(st.country))return countries[st.country]+' · 国际接续站'
   const region=regions[regionAt(st.x,st.z)]
   return st.country==='NL'?region:countries[st.country]+' · '+region
 }
 export function wood(x:number,z:number) {
   const {lon:a,lat:b}=ll(x,z)
+  if(germany&&germanTerrain(x,z)){
+    // The regional style of a house may change at a boundary. Forests
+    // instead follow the ridges, crossing map tiles and regional borders.
+    const u=a+.027*Math.sin(z*.00121)+.019*Math.cos(x*.00087+z*.0006)
+    const v=b+.019*Math.sin(x*.00064+z*.0013)+.012*Math.cos(x*.0021)
+    const d=u-10.655
+    const harz=1-smooth(.43,1.15,Math.hypot(d/.751,(v-51.763+d*.217)/.243))
+    const black=1-smooth(.39,1.16,Math.hypot((u-8.285-(v-48.32)*.25)/.5,(v-48.34)/.949))
+    const alps=smooth(48.29,47.59,v+.079*Math.sin(u*4))*smooth(8.7,9.76,u)
+    const berlin=1-smooth(.35,1,Math.hypot((a-13.389)/.59,(b-52.512)/.256))
+    const ruhr=1-smooth(.36,1,Math.hypot((a-7.068)/.902,(b-51.482)/.307))
+    const ridge=.167+.408*smooth(1.3,13.4,terrain(x,z))
+    const woods=ridge+(.84-ridge)*Math.max(harz,black,alps*.76)
+    return (woods-(woods-.129)*Math.max(berlin,ruhr))*
+      (.872+.124*Math.sin(x*.0015+z*.0017)+.152*Math.cos(x*.00065-z*.00081))
+  }
   if(benelux&&b<50.785)return smooth(50.785,50.286,b)*(.23+.757*smooth(3.8,5.24,a))*(.81+.17*Math.cos(x*.0011+z*.0017))
   return (1-smooth(.5,1.3,Math.hypot((b-52.234)*4,(a-5.803)*3.3)))*.8+
     (1-smooth(.28,.95,Math.hypot((b-52.91)*3.1,(a-6.55)*2.1)))*.36

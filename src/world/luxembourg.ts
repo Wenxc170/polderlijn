@@ -6,7 +6,6 @@ import {street,archBridge} from './streets.ts'
 import {frontage} from './maisons.ts'
 import {inscription,pennant} from './southHalls.ts'
 import {steppedRoof,gothic} from './architecture.ts'
-import {carriage} from './trams.ts'
 
 const chalk=0xe9e6dc,cream=0xf4ebd0,iron=0x3b454d,zinc=0x6e787f,slate=0x3b4659
 const glass=0x244258,red=0xb32438,sand=0xbea887,walnut=0x834830
@@ -350,7 +349,7 @@ function funicular(b:Batch,gl:Batch,p:Props,y:number){
         const mesh=cabin()
         p.root.add(mesh)
         p.updates.push(sim=>{
-          const phase=mod(sim.elapsed+(k<0?28:76),154)
+          const phase=mod(sim.sceneTime+(k<0?28:76),154)
           const t=smooth(0,63,phase)-smooth(77,140,phase)
           const at=side===1?t:1-t
           const [x,h,z]=path(at,k,side)
@@ -418,7 +417,6 @@ export function redBridge(b:Batch,y=0,p?:Props){
   })
   if(p){
     p.traffic(-134,105,-bridgeX+2.666,y+roadY+.067,Math.PI/2,6)
-    for(const k of [-1,1])p.animate('urban-lux',()=>carriage('lux'),-134,105,-bridgeX-(k>0?6.441:3.216),y+roadY+.171,Math.PI/2,k*8.164,k>0?128:51)
   }
 }
 function plateau(b:Batch,p:Props,x:number,y:number,z:number,k:number){

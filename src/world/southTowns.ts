@@ -12,6 +12,9 @@ import {tramway} from './trams.ts'
 import {atomium,belfry} from './flemish.ts'
 import {belval,clervaux,pfaffenthal,vines} from './luxembourg.ts'
 import {leuven,mons} from './canopies.ts'
+import {dinant} from './dinant.ts'
+import {martelaren} from './studentCities.ts'
+import {cityDoors,rotundas} from './capitalStations.ts'
 import {citadel,headframes} from './meuse.ts'
 import {westCoast} from './kust.ts'
 import {gatewayTown} from './gateways.ts'
@@ -104,8 +107,9 @@ function garden(st:Station,p:Props,net:Network,geo:Geography,high:boolean){
   const r=new Rng(st.code+'garden')
   for(let i=0;i<(high?213:st.urban?83:126);i++){
     const z=r.range(st.urban?99:61,159)*r.pick([1,-1]),x=r.range(-157,147)
+    if(st.code==='LUX'&&z>0&&z<111&&Math.abs(x)<37)continue
     if(z<0&&(st.code==='LCLV'&&Math.hypot(x+11,z+73)<46||st.code==='LWB'&&z>-90&&Math.abs(x)<84))continue
-    if(z<0&&(st.code==='BFNR'||st.code==='BFCR'||st.code==='FTH'&&z>-116))continue
+    if(z<0&&(st.code==='BFNR'||st.code==='BFCR'||st.code==='BNDT'||st.code==='FTH'&&z>-116))continue
     const u=st.local(x,z)
     if(!net.clear(u.x,u.z,12.23)||!geo.dry(u.x,u.z))continue
     const h=terrain(u.x,u.z)
@@ -117,16 +121,24 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
   const lux=st.country==='LU',fl=st.language==='nl',high=['luxe','ardennes','minette','moselle'].includes(region)
   const style:Style=lux?'lux':fl?'brabant':'meuse'
   const code=st.code,liege=code==='BFL'
+  const capital=code==='LUX'||code==='BFBN'||code==='BFBMZ'||code==='BFBCL'
   if(['BFSD','BFBK','BLZS'].includes(code))return westCoast(st,b,glass,p)
   if(code==='LBU')return belval(st,b,glass,p)
   if(code==='LPFK')return pfaffenthal(st,b,glass,p,w)
-  if(code==='BFLV')leuven(b,y,glass,p)
+  if(code==='BFLV')leuven(b,y,glass,p,st.forecourt)
+  if(capital)cityDoors(st,b,p)
+  if(code==='LUX')rotundas(b,y,p)
   if(code==='BFMS')mons(b,y,glass,p)
   const closeWaterway=code==='BFR'||code==='BFGSP'||code==='BFM'||code==='BFDR'||code==='BFCR'
   const oldTown=closeWaterway&&code!=='BFCR'||code==='BFN'||code==='BFBCL'||code==='BFLV'
   const modern=['BFBN','BLX','BFBSM','BFBMZ','BFBNL','BFCV','BFVV','BLB','BFCR'].includes(code)
   const {front:road,rear,hi:reach}=streetLayout(st)
-  if(!st.tunnel)b.box(0,y-.074,0,big?112:93,.347,big?liege?63:46:28,0xbdb6a0)
+  if(code==='BFN'&&st.lower){
+    for(const k of [-1,1]){
+      b.box(0,y-.074,k*21.28,112,.347,3.47,0xbdb6a0)
+      b.box(k*53.85,y-.074,0,4.42,.347,39.26,0xbdb6a0)
+    }
+  }else if(!st.tunnel)b.box(0,y-.074,0,big?112:93,.347,big?liege?63:46:28,0xbdb6a0)
   if(big)b.box(-4,y-.084,rear*.5-6.767,104,.361,-rear-26.91,0xbaab99)
   else b.box(-4,y-.078,-19.089,57,.348,11.758,0xb9af96)
   street(b,p,-reach,reach,road,y,0,true,city)
@@ -160,9 +172,26 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
     if(code==='BFR')belfry(b,y,p)
     if(tower)atomium(b,y,p)
     const hill=code==='BFNR'||code==='BFCR'
-    if(!hill){
-      frontage(p,first,-136.219,streetZ,y,square?11:13)
-      frontage(p,first,square?6.14:-38.44,streetZ,y,square?7:13)
+    if(capital){
+      // A gap in the block opposite the civic entrance also gives a view
+      // of the clock and signs from the station's second approach road.
+      const central=code==='BFBCL',x=central?3:0
+      frontage(p,first,-136.219,streetZ,y,central?8:14)
+      frontage(p,style,x+31.76,streetZ,y,15)
+      b.box(x,y-.092,streetZ,central?50.71:61.52,.416,11.643,0xb7afa1)
+      for(let j=-5;j<=5;j++)b.slab(x+4.47*j,y+.124,streetZ,.096,11.639,granit)
+      for(const k of [-1,1]){
+        const u=x+k*18.511
+        b.box(u,y+.438,streetZ,3.551,.689,8.747,granit)
+        b.box(u,y+.772,streetZ,3.184,.196,8.458,0x8d9f56)
+        p.tree(u,y+.763,streetZ,7.216,k>0?'park':'pink')
+        p.lamp(u-k*3.842,y+.145,streetZ+3.347)
+        for(let i=0;i<4;i++)p.person(x+k*(4.233+i*2.118),y+.132,streetZ+Math.cos(3.12*i)*2.728,i*1.567)
+      }
+    }else if(!hill){
+      frontage(p,first,-136.219,streetZ,y,square?11:code==='BFLV'?12:13)
+      if(code==='BFLV')martelaren(b,p,y)
+      else frontage(p,first,square?6.14:-38.44,streetZ,y,square?7:13)
       frontage(p,style,57.98,streetZ,y,11)
     }
     if(code==='BFNR')citadel(b,y,p,w)
@@ -172,7 +201,21 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
       frontage(p,style,7.86,backZ,y,15,0,7.781)
       street(b,p,-136,-52,streetZ-12.597,y,0,false,false)
       street(b,p,4,139,streetZ-12.597,y,0,false,false)
-    }else if(modern||liege||code==='LUX'){
+    }else if(capital||code==='BFLV'){
+      if(modern){
+        cityRow(p,-118.4,backZ,y,6,0,14.084,false,true)
+        cityRow(p,46.086,backZ,y,6,0,14.084,false,true)
+      }
+      const start=modern?-35.673:-116.28
+      frontage(p,style,start,backZ,y,modern?3:13,0,7.781)
+      frontage(p,style,20.541,backZ,y,modern?3:13,0,7.781)
+      b.box(0,y-.107,backZ,34.153,.397,12.422,granit)
+      for(const k of [-1,1]){
+        p.tree(k*12.773,y+.126,backZ,7.496,'park')
+        p.lamp(k*9.837,y+.125,backZ+3.781)
+        p.person(k*3.631,y+.118,backZ-1.057,k)
+      }
+    }else if(modern||liege){
       cityRow(p,-118.4,backZ,y,17,0,14.084,false,true)
     }else{
       frontage(p,style,-116.28,backZ,y,30,0,7.781)
@@ -192,6 +235,10 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
       clervaux(b,y,p)
       frontage(p,style,-89.873,-47.761,y,4,0,11.23,true)
       frontage(p,style,34.97,-47.761,y,6,0,11.948,true)
+    }else if(code==='BNDT'){
+      dinant(b,p)
+      frontage(p,style,-78,-44,y,12,0,9.07)
+      frontage(p,style,55,-44,y,4,0,10.28)
     }else if(wine){
       vines(b,y,p)
       frontage(p,style,60.439,-46.21,y,3,0,11.962,true)
@@ -205,7 +252,7 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
     for(let i=0;i<14;i++){
       const x=i*9.62-65.288
       if(Math.abs(x)<12.67)continue
-      if(!wine&&!castle)p.tree(x,y,rear-19.816,r.range(5.173,11.617),high&&i%2?'pine':'park')
+      if(!wine&&!castle&&code!=='BNDT')p.tree(x,y,rear-19.816,r.range(5.173,11.617),high&&i%2?'pine':'park')
       p.shrub(x,y,road+6.653)
     }
     for(const k of [-1,1])p.lamp(k*14.647,y+.184,road-5.936)

@@ -10,13 +10,13 @@ const quarter=Math.PI/2
 
 // Utrecht. The upper octagon leaves the sky visible between its buttresses.
 export function domplein(b:Batch,p:Props,y:number){
-  cityRow(p,-130,-59,y,10,0,7.27)
+  cityRow(p,-130,-59,y,7,0,7.27)
   cityRow(p,-128,-84,y,10,0,7.508)
   cityRow(p,14,-66,y,7,0,7.68)
   cityRow(p,-13,-93,y,6,0,13.854,false,true)
-  b.box(-19,y+.015,-67,68,.23,29,0xb3a38f)
+  b.box(-41,y+.015,-67,68,.23,29,0xb3a38f)
   const stone=0x8d7565,pale=0xc9b7a0
-  b.at(-25,y,-66,0,()=>{
+  b.at(-58,y,-66,0,()=>{
     for(let j=0;j<4;j++)b.at(0,0,0,j*quarter,()=>{
       b.box(6.17,5.32,6.17,3.862,10.717,3.862,stone)
       b.box(0,17.29,6.35,15.17,15.143,2.48,stone)
@@ -54,7 +54,7 @@ export function domplein(b:Batch,p:Props,y:number){
     b.cylinder(0,74,0,.119,3.19,gold,undefined,6)
     b.box(0,74.8,0,1.91,.66,.149,gold)
   })
-  for(let i=0;i<9;i++)p.tree(-42+i*5.31,y+.18,-77,p.rng.range(5,8.6),'pink')
+  for(let i=0;i<9;i++)p.tree(-65+i*5.31,y+.18,-77,p.rng.range(5,8.6),'pink')
 }
 
 function kantoor(b:Batch,x:number,y:number,z:number,w:number,n:number,c:number,skin:number){
@@ -201,7 +201,7 @@ export function deValk(b:Batch,p:Props,y:number){
   p.windmill(x,y+9.631,z,.203,1.52)
 }
 
-export function cubes(b:Batch,p:Props,y:number){
+export function cubes(b:Batch,p:Props,y:number,shift=0){
   const cube=(x:number,z:number,angle:number)=>{
     b.at(x,y,z,angle,()=>{
       b.cylinder(0,3.31,0,2.471,6.623,0x8b4830,2.497,6)
@@ -223,9 +223,9 @@ export function cubes(b:Batch,p:Props,y:number){
       }
     })
   }
-  for(let i=0;i<6;i++)cube(-58+i*13.268,66.7+(i%2)*3.26,.224)
-  b.box(-25,y+.082,68,89,.282,23,0xb0a396)
-  for(let i=0;i<6;i++)p.tree(-56+i*13.268,y+.231,58.631,5.162)
+  for(let i=0;i<6;i++)cube(-58+i*13.268,66.7+shift+(i%2)*3.26,.224)
+  b.box(-25,y+.082,68+shift,89,.282,23,0xb0a396)
+  for(let i=0;i<6;i++)p.tree(-56+i*13.268,y+.231,58.631+shift,5.162)
 }
 
 function bus(trolley:boolean,paint:number){

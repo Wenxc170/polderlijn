@@ -4,13 +4,13 @@ import type {Network} from '../core/network.ts'
 import {marsh,waterways,dikes} from '../data/coast.ts'
 import {mapX,mapZ,mapWidth,mapDepth,parse,regionAt,wood} from './geography.ts'
 import {frontiers,southernWater} from '../data/basins.ts'
-import {benelux} from '../data/region.ts'
+import {benelux,germany,de} from '../data/region.ts'
 
 // A second, coarser level of the procedural ground texture. The river banks
 // are widened on this layer to keep the delta legible at national scale.
 export function printedLandscape(net:Network){
   const cv=document.createElement('canvas')
-  cv.width=benelux?1584:1280;cv.height=Math.round(cv.width*mapDepth/mapWidth)
+  cv.width=germany?2368:benelux?1584:1280;cv.height=Math.round(cv.width*mapDepth/mapWidth)
   const g=cv.getContext('2d')!,r=new Rng(2454)
   const s=cv.width/mapWidth
   g.fillStyle='#92bc71';g.fillRect(0,0,cv.width,cv.height)
@@ -20,10 +20,9 @@ export function printedLandscape(net:Network){
   const dry=['#b9ca78','#c7c56f','#deb972','#acbe69','#bfca72','#8db565','#acd080']
   const wet=['#7ab178','#80b373','#90bc77','#87ba79','#71ab74','#aac578','#98c068']
   const strip=2470
-  for(let i=benelux?-17:-13;i<13;i++)for(let j=-14;j<(benelux?27:14);j++){
+  for(let i=benelux?-17:-13;i<(germany?56:13);i++)for(let j=germany?-28:-14;j<(germany?47:benelux?27:14);j++){
     const x=i*strip,z=j*strip,reg=regionAt(x,z)
     const polder=['flevo','fries','noord','gron','rand','hague','dam','rot'].includes(reg)
-    const forest=wood(x,z)
     g.save()
     g.beginPath();g.rect(x-1244,z-1244,2488,2488);g.clip()
     g.translate(x,z);g.rotate(reg==='flevo'?.49:reg==='noord'?-.09:reg==='bulb'?.32:r.range(-.64,.64))
@@ -44,12 +43,30 @@ export function printedLandscape(net:Network){
       }
     }
     g.restore()
-    if(forest>.16){
-      for(let k=0;k<19;k++){
-        g.fillStyle=r.pick(['#568c58ad','#417f55a6','#529356bb','#669f5db4'])
-        g.beginPath();g.ellipse(x+r.range(-1180,1180),z+r.range(-1120,1120),r.range(506,1714)*forest,r.range(296,1084)*forest,r.next()*TAU,0,TAU);g.fill()
+  }
+  // Print every field first. A neighbouring block must never crop the
+  // tree crowns back to the grid edge. Sample density at each grove.
+  const groves=new Rng(2631)
+  const cols=['#568c58ad','#417f55a6','#529356bb','#669f5db4']
+  const step=strip/4
+  for(let x=mapX-mapWidth/2;x<mapX+mapWidth/2;x+=step)for(let z=mapZ-mapDepth/2;z<mapZ+mapDepth/2;z+=step){
+    const a=x+groves.range(-.31,.96)*step,b=z+groves.range(-.31,.96)*step
+    const density=wood(a,b)
+    if(density<.095)continue
+    const size=groves.range(635,1410)*density,angle=groves.next()*TAU
+    const w=size*groves.range(.52,.91)
+    g.beginPath()
+    g.ellipse(a,b,size,w,angle,0,TAU)
+    if(size>225){
+      const xOffset=Math.cos(angle)*size*.53,zOffset=Math.sin(angle)*size*.53
+      for(const sign of [-1,1]){
+        const cx=a+sign*xOffset+groves.range(-.53,.53)*w,cz=b+sign*zOffset+groves.range(-.53,.53)*w
+        g.moveTo(cx,cz)
+        g.ellipse(cx,cz,size*.84,w*.78,angle+groves.range(-.85,.85),0,TAU)
       }
     }
+    g.fillStyle=groves.pick(cols)
+    g.fill()
   }
   const draw=(path:string,width:number,color:string)=>{
     g.beginPath()
@@ -59,7 +76,7 @@ export function printedLandscape(net:Network){
   g.lineCap='round';g.lineJoin='round'
   // Diffuse, warm ground underneath the brick towns and quays.
   for(const st of net.stations){
-    const radius=[142,274,613,1120][st.rank]
+    const radius=st.tram?93:[142,274,613,1120][st.rank]
     const grad=g.createRadialGradient(st.x,st.z,0,st.x,st.z,radius)
     grad.addColorStop(0,'#dab483ce');grad.addColorStop(.63,'#ecd29891');grad.addColorStop(1,'#ebd6af00')
     g.fillStyle=grad;g.fillRect(st.x-radius,st.z-radius,radius*2,radius*2)
@@ -72,6 +89,18 @@ export function printedLandscape(net:Network){
   }
   for(const [w,p] of dikes)draw(p,w*KM,'#d9cd8c')
   for(const [w,p] of southernWater)draw(p,(w+.542)*KM,'#498fa0')
+  if(de){
+    for(const [_,p] of de.land.roads)draw(p,42,'#dfd0a297')
+    for(const [w,p] of de.land.rivers)draw(p,(w+(w>.33?.587:.23))*KM,'#43899c')
+    for(const e of net.links)if(e.causeway){
+      g.beginPath()
+      for(let j=0;j<e.pointCount;j++){
+        const p=e.sample(j)
+        g.lineTo(p.x,p.z)
+      }
+      g.lineWidth=97;g.strokeStyle='#e3ce90';g.stroke()
+    }
+  }
   for(const p of frontiers){
     g.setLineDash([286,216])
     draw(p,85,'#fff1ba')

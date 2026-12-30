@@ -1,8 +1,7 @@
 import { Station } from '../core/network.ts'
-import {benelux} from '../data/region.ts'
 import type { Train } from '../core/sim.ts'
 import { clock, dist2 } from '../core/math.ts'
-import { modes, type Climate } from '../core/weather.ts'
+import { modes, secondsPerTick, type Climate } from '../core/weather.ts'
 import { Experience, vistas, saved, save } from '../core/experience.ts'
 import { Soundscape } from '../core/sound.ts'
 import { type World } from './renderer.ts'
@@ -12,7 +11,9 @@ import { Timetable } from './timetable.ts'
 import { Connections } from './connections.ts'
 import { type Hud } from './hud.ts'
 import { icon } from './icons.ts'
-import { boardSheet, btn, dispatchSheet, mini, searchRows, toggle, trainSheet, viewsSheet, weatherSheet } from './templates.ts'
+import {recordings} from './credits.ts'
+import { boardSheet, btn, dispatchSheet, eventFrequency, mini, searchRows, toggle, trainSheet, viewsSheet, weatherSheet } from './templates.ts'
+import {countries,germany} from '../data/region.ts'
 
 const titles:Record<string,string>={
   search:'搜索路网',weather:'时间与天气',train:'列车详情',station:'车站信息',
@@ -33,8 +34,10 @@ export class Panels {
   query=''
   target:Station
   tab='issues'
+  delayCountry='all'
+  delayPage=0
   settingsTab='settings'
-  platformDemo=false
+  private autoSound=true
   book=false
   country='all'
   last=0
@@ -58,9 +61,12 @@ export class Panels {
     world.focus=options.focus
     hud.perf=options.perf
     markers.labels=options.labels
+    this.autoSound=options.autoSound
     this.audio.volume=options.volume;this.audio.speech=options.speech
     this.audio.platformSpeech=options.platformSpeech;this.audio.subtitles=options.subtitles
-    world.sim.events=options.events
+    if(options.delayCountry in countries)this.delayCountry=options.delayCountry
+    const freq=options.frequency==='normal'||options.frequency==='high'||options.frequency==='low'?options.frequency:'real'
+    world.sim.setFrequency(options.events?freq:'off')
     world.resize()
     document.addEventListener('change',e=>{
       const select=e.target as HTMLSelectElement
@@ -72,9 +78,7 @@ export class Panels {
     this.layer.addEventListener('input',e=>{
       const el=e.target as HTMLInputElement
       if(el.id==='clock-slider'){
-        const w=world.sim.weather
-        w.set(+el.value/60,w.mode,true)
-        this.updateTime()
+        this.layer.querySelector('#time-display')!.textContent=clock(+el.value*60)
       }
       if(el.id==='volume'){
         this.audio.volume=Number(el.value)/100
@@ -97,7 +101,10 @@ export class Panels {
       }
     })
     this.layer.addEventListener('change',e=>{
-      if((e.target as HTMLInputElement).id==='clock-slider')this.refresh()
+      if((e.target as HTMLInputElement).id==='clock-slider'){
+        world.sim.seek(+(e.target as HTMLInputElement).value/60)
+        this.refresh()
+      }
       if((e.target as HTMLSelectElement).id==='paperhour')this.paper.hour(+(e.target as HTMLSelectElement).value)
     })
     document.addEventListener('pointerdown',e=>{
@@ -107,18 +114,27 @@ export class Panels {
   options(){
     return {quality:this.world.budget.mode,focus:this.world.focus,perf:this.hud.perf,labels:this.markers.labels,
       platformSpeech:this.audio.platformSpeech,subtitles:this.audio.subtitles,
-      volume:this.audio.volume,speech:this.audio.speech,events:this.world.sim.events}
+      autoSound:this.autoSound,volume:this.audio.volume,speech:this.audio.speech,events:this.world.sim.events,
+      frequency:this.world.sim.frequency,delayCountry:this.delayCountry}
   }
   saveOptions(){save('polderlijn-settings',this.options())}
+  // Only the first explicit ride or station gesture can unlock audio.
+  // Never undo a mute action on a view change, even after a reload.
+  private startRideAudio(){
+    const {audio,hud}=this
+    if(!this.autoSound||audio.context||!audio.volume||navigator.userActivation?.isActive===false)return
+    audio.toggle(false).then(()=>{hud.muted=!audio.on}).catch(()=>{
+      hud.muted=true;hud.notice('点按右上角扬声器开启声音')
+    })
+    hud.muted=!audio.on
+  }
   close(){
-    if(this.audio.pa?.preview)this.audio.pa.stop()
     this.layer.innerHTML=''
     this.shown=''
     document.body.removeAttribute('data-panel')
   }
   open(panel:string){
     if(this.shown===panel){this.close();return}
-    if(this.audio.pa?.preview)this.audio.pa.stop()
     this.shown=panel
     if(panel==='search'){this.query='';this.category='all'}
     if(panel==='dispatch')this.tab='issues'
@@ -164,13 +180,12 @@ export class Panels {
       case 'almanac':content=this.paper.html();break
       case 'train':content=trainSheet(sim,rig.train);break
       case 'station':content=boardSheet(sim,this.target);break
-      case 'dispatch':content=dispatchSheet(sim,this.tab);break
+      case 'dispatch':content=dispatchSheet(sim,this.tab,this.delayCountry,this.delayPage);break
       case 'weather':content=weatherSheet(sim);break
       case 'views':content=viewsSheet(this.exp,this.book,this.country);break
       case 'settings':content=this.settings();break
     }
     if(body.innerHTML!==content)body.innerHTML=content
-    if(this.shown==='settings')this.audio.pa?.sync()
     if(this.shown==='search'){
       const input=this.layer.querySelector<HTMLInputElement>('#network-search')!
       input.value=this.query;this.search()
@@ -192,38 +207,36 @@ export class Panels {
         <p class="subnote">按 J 进入车站调度台。拖动时间轴回放图定股道，切到「沙盘联控」选择接近的列车，可改派、优先放行或扣车。点站场两侧站码锁定出站方向。单线区间要等对向列车通过才会放行。</p>
         <p class="subnote">在「全天使用」点一个色块，查这条股道一小时内的到发。查车号时选「铁路时刻册」下的结果，点「股道追踪」可沿同一班车逐站切换。选择「调时试乘」会把沙盘调到图内首站发车前。</p>
         <p class="subnote">按 / 后选「国际」，可按运营商、车号或目的地筛选。点车次看全程，黄色跟车键可进入沙盘正在运行的区段。浅灰色的图外站点只列当地时刻。</p>
-        <p class="subnote">列车自动驾驶。1× 对应每秒推进 3 秒。时刻册收录 2027 年 1 月 12 日客运车次，周六海滨线单列。沙盘按路网容量发车，折返时从同一系列、相同停站的车次中选用相近时刻。荷兰站点数据来自 Rijden de Treinen，班表来自 NDOV。</p>
+        <p class="subnote">1× 下现实 1 秒约为 ${secondsPerTick.toFixed(1)} 个模拟秒，列车按右上角时钟到发。工作日运行图以 2027 年 1 月 12 日为主，部分德铁车次采用 2026 年 12 月 22 日计划。调节时钟会按新时刻重排列车，结束当前行程。车次牌按运营商着色，晚点按列车所在国家筛选。</p>
         <p class="subnote">在车站点「出发」可选择目的地，查看换乘路线。按 P 站在站台上，拖动环顾、滚轮变焦，可换站台或直接上车。按 G 打开旅行手册，自动巡游会按观景顺序切换时间和天气，拖动画面即可退出。</p>
-        <p class="subnote">按 M 开启声音。P 站台上能听到股道和终点，3 靠窗与 4 司机室会播报下一站。按 N 可重播。司机室里按住 B 或喇叭按钮，松开就停。设置里的广播试听可以切换车内和站台，再点一次即可停止。</p>
-        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图与路网参考 Natural Earth。<br>Administrative boundaries: © EuroGeographics<br>广播由 Piper 合成。法语训练语料 <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noopener">SIWIS</a> · J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis · Edinburgh 2017 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>`:
+        <p class="subnote">首次选车、看站或进入站台会开启声音。按 M 静音后切换视角会保持静音。按 N 可重播当前位置的广播。司机室里按住 B 或喇叭按钮可持续鸣笛。</p>
+        <p class="subnote">跟车、靠窗和司机室都能听到下一站和进站广播。列车不停靠的车站会跳过。跟车停稳后，若停留时间足够，还能听到站台的发车通知。按 P 进入站台或推近车站，可以听到列车类型和目的地。股道请看发车屏。静音车厢内不播报。</p>
+        ${recordings()}
+        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图与路网参考 Natural Earth。<br>Administrative boundaries: © EuroGeographics<br>铃声和部分语句取自铁路实录，动态站名等由 Piper 合成。法语训练语料 <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noopener">SIWIS</a> · J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis · Edinburgh 2017 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>`:
         `<div class="section"><h4>画质</h4><small>WebGL 2</small></div>
          <div class="equal">${['自动','节能','均衡','精细'].map((s,i)=>mini('quality-'+(i?i-1:'auto'),s,w.budget.mode===i-1?'on':'')).join('')}</div>
          ${toggle('focus','微缩景深',!!w.focus)}
          ${toggle('labels','路网地名',markers.labels)}
          ${toggle('performance','帧率和三角形数',hud.perf)}
-         ${toggle('events','随机运行事件',w.sim.events)}
-         <div class="section"><h4>车站与列车广播</h4><small>按 N 重播</small></div>
-         ${toggle('speech','车内广播',audio.speech,'跟随运营商和下一停站，在静音车厢关闭')}
-         ${toggle('platformspeech','站台广播',audio.platformSpeech,'站台与车站近景 · 播报股道和目的地')}
+         ${eventFrequency(w.sim)}
+         <div class="section"><h4>车站与列车广播</h4><small>N 重播当前广播</small></div>
+         ${toggle('speech','车内广播',audio.speech,'跟车、靠窗、司机室 · 发车后和进站前播报')}
+         ${toggle('platformspeech','站台广播',audio.platformSpeech,'跟车停稳、站台、车站近景 · 列车类型和目的地')}
          ${toggle('subtitles','广播字幕',audio.subtitles)}
-         <div class="section"><h4>广播试听</h4>
-           <div class="pa-zones">${btn('demo-cabin','车内','','aria-pressed="'+!this.platformDemo+'"')}${btn('demo-platform','站台','','aria-pressed="'+this.platformDemo+'"')}</div></div>
-         <div class="equal pa-demo">${mini('sample-nl',this.platformDemo?'Delft':'NS')}${benelux?
-           mini('sample-be',this.platformDemo?'Bruxelles':'SNCB')+mini('sample-fr',this.platformDemo?'Lille':'SNCF')+mini('sample-de',this.platformDemo?'Aachen':'DB'):''}</div>
-         <div id="pa-readout" role="status" aria-live="polite" aria-atomic="true" hidden><b></b><span></span></div>
          <div class="section"><h4>音量</h4><small id="percent">${Math.round(audio.volume*100)}%</small></div>
          <input id="volume" type="range" min="0" max="100" value="${Math.round(audio.volume*100)}" aria-label="音量">
-         <div class="equal">${mini('sound',icon(hud.muted?'mute':'speaker',17)+(hud.muted?'开启声音':'静音'))}${mini('horn','试鸣汽笛')}</div>
+         <div class="equal">${mini('sound',icon(hud.muted?'mute':'speaker',17)+(hud.muted?'开启声音 · M':'静音 · M'))}</div>
          <div class="equal tools">${mini('ui',icon('camera',16)+' 隐藏界面')}${mini('fullscreen',icon('expand',16)+' 切换全屏')}</div>
          <div class="equal tools">${mini('photo',icon('camera',16)+' 旅行相机 · K')}</div>
-         <p class="subnote">路网涵盖荷兰、比利时、卢森堡及德法边境共 1,030 座车站。</p>
-         <div class="fine">Polderlijn · 微缩铁路　1.3</div>`)
+         <p class="subnote">${germany?'德国、荷兰、比利时、卢森堡及法奥瑞边境':'微缩铁路'}共 ${w.net.stations.length.toLocaleString('en-US')} 座车站。1× 下现实 1 秒约为 ${secondsPerTick.toFixed(1)} 个模拟秒，列车按右上角时钟到发。</p>
+         <div class="fine">欧洲铁路模拟　2.0</div>`)
   }
   visit(s:Station,overview=false){
     this.close();this.pendingVista=-1
+    if(!this.autoTour)this.startRideAudio()
     const {camera:rig,sim}=this.world
     rig.toStation(s)
-    const current=sim.running.filter(t=>t.atStation&&t.from===s).sort((a,b)=>Number(b.line.fast)-Number(a.line.fast))[0]
+    const current=sim.running.filter(t=>t.calling&&t.from===s).sort((a,b)=>Number(b.line.fast)-Number(a.line.fast))[0]
     if(current)rig.train=current
     else {
       const match=sim.board(s,1)[0]
@@ -233,20 +246,43 @@ export class Panels {
     if(overview)this.open('station')
   }
   ride(t:Train,info=false){
+    this.startRideAudio()
     this.close();this.pendingVista=-1;this.world.camera.view('follow',t)
     if(info)this.open('train')
   }
   vista(i:number){
     const v=vistas[i],{net,camera:rig,sim}=this.world
     const st=net.byCode[v.code]
+    // Rebuild the timetable first. Otherwise the next frame replaces
+    // the local train we just chose with an unrelated train in Berlin.
+    if(sim.day)sim.seek(v.hour)
+    sim.weather.set(v.hour,v.weather,true)
     this.visit(st)
     this.pendingVista=i
-    sim.weather.set(v.hour,v.weather,true)
     let p=st.local(v.u??0,v.v??0),height=st.tunnel?-1:st.y+3,dir=Math.atan2(st.axis.z,st.axis.x)
+    let note=st.name
     if(v.position){
-      const [code,at]=v.position
-      const pos=st.edges.find(l=>l.code===code)!.point(at)
+      const [code,at,offset=0]=v.position
+      const link=st.edges.find(l=>l.code===code)!
+      const pos=link.point(at,offset)
       p=pos;dir=Math.atan2(pos.dz,pos.dx);rig.station=null
+      height=pos.y+1.2
+      if(v.lift&&link.liftSpan&&!sim.faultFor.has(link))sim.incident('bridge',link,false)
+      if(link.tunnels.length&&!this.autoTour){
+        // Pick an actual approaching service instead of an unrelated
+        // train that happens to be waiting in the nearest yard.
+        let best=Infinity
+        for(const t of sim.running){
+          if(t.finished||t.model==='CARGO'||t.hold)continue
+          const i=t.line.links.indexOf(link)
+          if(i<0)continue
+          const along=t.line.offset[i]+(t.line.nodes[i]===link.a?at:link.length-at)
+          const left=(along-t.line.offset[t.index])*t.dir-t.pos
+          if(left<-t.half||left>=best)continue
+          best=left;rig.train=t
+          note=t.number+' · 按 2 跟车'
+        }
+      }
     }else if(v.bridge){
       const bridge=net.links.filter(e=>!v.lift||e.liftSpan).flatMap(e=>e.bridges.map(([a,b])=>({e,q:e.point((a+b)*.5),len:b-a}))).sort((a,b)=>dist2(a.q,st)-dist2(b.q,st))[0]
       if(bridge){p=bridge.q;height=bridge.q.y+1;dir=Math.atan2(bridge.q.dz,bridge.q.dx)}
@@ -258,7 +294,7 @@ export class Panels {
     }
     rig.dest={...p,y:v.height===undefined?height:st.ground+v.height,pitch:v.pitch,dist:v.range*Math.max(1,1.16/rig.camera.aspect),yaw:v.yaw-dir}
     if(rig.mode==='free'&&v.weather==='fog'&&!sim.initial.hidden){rig.train=sim.initial}
-    if(!this.autoTour)this.hud.notice(v.title+' · '+st.name)
+    if(!this.autoTour)this.hud.notice(v.title+' · '+note)
   }
   stopTour(){
     if(!this.autoTour)return
@@ -273,6 +309,7 @@ export class Panels {
     if(!idx||!this.tourOrder.length)this.tourOrder=vistas.map((_,i)=>i)
       .filter(i=>this.country==='all'||net.byCode[vistas[i].code].country===this.country)
       .sort((a,b)=>(vistas[a].hour+15.31)%24-(vistas[b].hour+15.31)%24)
+    if(!this.tourOrder.length){this.stopTour();this.hud.notice('这一区域还没有巡游景点');return}
     this.tourIndex=idx%this.tourOrder.length
     this.tourElapsed=0
     const i=this.tourOrder[this.tourIndex],v=vistas[i]
@@ -300,10 +337,12 @@ export class Panels {
     if(t>=1)this.tourShot(this.tourIndex+1)
   }
   board(st:Station){
-    this.target=st;this.switchTo('station')
+    this.startRideAudio()
+    this.target=st.main;this.switchTo('station')
   }
   action(a:string):boolean{
     const [k,id]=a.split('-'),{sim,camera:rig,net}=this.world,h=this.hud,st=this.target
+    if(['follow','cab','seat','embark','depart','returntrip'].includes(a))this.startRideAudio()
     const t=k==='priority'||k==='hold'?sim.trains.find(q=>q.id===+id)??rig.train:rig.train,w=sim.weather
     if(a==='tour'||a==='skip'){this.desk.stop();this.tourShot(a==='tour'?0:this.tourIndex+1);return true}
     if(this.autoTour&&!['sound','ui','pause','pace','horn'].includes(a)){
@@ -318,6 +357,30 @@ export class Panels {
     }
     if(a==='close'||a==='escape'&&this.shown){this.close();return true}
     const chart=this.world.map
+    if(k==='section'||k==='floor'){
+      const s=k==='section'?net.byCode[id]:rig.section?.st
+      if(!s)return true
+      this.close();this.markers.hover=null
+      this.desk.stop()
+      if(chart.mode)chart.open('',rig)
+      rig.showLevel(s,k==='section'?0:Number(id));this.target=s
+      return true
+    }
+    if(rig.section&&(a==='exterior'||a==='escape'||a==='free')){
+      rig.toStation(rig.section.st)
+      return true
+    }
+    if(k==='area'){
+      this.markers.hover=null
+      chart.selectArea(id,rig)
+      return true
+    }
+    if(a==='limits'||a==='limitsall'){
+      this.close();this.markers.hover=null
+      if(a==='limitsall')chart.selectArea(chart.area.id,rig)
+      else chart.open('speed',rig)
+      return true
+    }
     if(a==='layers'||a==='showline'||a==='escape'&&chart.mode){
       this.close()
       chart.open(a==='showline'?'service':chart.mode?'':'track',rig)
@@ -332,27 +395,39 @@ export class Panels {
       return true
     }
     if(k==='board'){this.board(net.byCode[id]);return true}
-    if(k==='boardcurrent'){this.board(t.atStation?t.from:t.next);return true}
+    if(k==='boardcurrent'){this.board(t.calling?t.from:t.next);return true}
     if(k==='stand'){
-      const s=id?net.byCode[id]:this.shown==='station'?st:rig.station||(t.calling?t.from:t.next)
+      const s=(id?net.byCode[id]:this.shown==='station'?st:rig.station||(t.calling?t.from:t.next)).main
       this.close()
       if(rig.platform&&!id){rig.free();return true}
-      const present=[...sim.platforms.get(s)!.values()].find(a=>a.calling&&a.from===s)
+      const present=s.groups.flatMap(q=>Array.from(sim.platforms.get(q)!.values())).find(a=>a.calling&&a.from===s)
       const row=sim.board(s,1)[0]
-      const train=t.from===s&&t.calling?t:present
-      const lane=train?.platform??s.lanes[(row?.platform||s.lanes.length)-1]??s.lanes[0]
+      const bank=rig.section?.st===s?rig.section.q.bank:undefined
+      // The Amsterdam section spans both banks of a single elevated floor.
+      const match=bank&&!(s.code==='ASD'&&s.wing)?s[bank]:undefined
+      const train=match?Array.from(sim.platforms.get(match)!.values()).find(q=>q.calling&&q.from===s):t.from===s&&t.calling?t:present
+      const floor=match??train?.floor??row?.floor??s
+      const lane=train?.platform??floor.lanes[(row?.platform||floor.lanes.length)-1]??floor.lanes[0]
       if(train)rig.train=train
       else if(row)rig.train=row.train
-      rig.stand(s,lane,train?.link.port(s)??(s.edges.every(e=>e.port(s)===s.edges[0].port(s))?-s.edges[0].port(s):1))
+      this.startRideAudio()
+      rig.stand(floor,lane,train?.link.port(s)??(s.edges.every(e=>e.port(s)===s.edges[0].port(s))?-s.edges[0].port(s):1))
       this.target=s
       return true
     }
-    if(rig.platform&&['embark','nextbay','opposite'].includes(a)){
-      const {st:s,lane,dir}=rig.platform
-      const bay=a==='nextbay'?s.lanes[s.platform(lane)%s.lanes.length]:lane
-      const train=sim.platforms.get(s)?.get(bay)
+    if(rig.platform&&['embark','nextbay','opposite','readboard'].includes(a)){
+      const {st:s,lane,dir,focus}=rig.platform
+      if(a==='readboard'){
+        rig.stand(s,lane,dir,focus==='sign'?'hall':focus==='hall'?'name':focus==='name'?undefined:'sign')
+        return true
+      }
+      const other=a==='nextbay'&&s.platform(lane)===s.lanes.length
+      const cycle=s.groups.filter(g=>!g.passOnly)
+      const floor=other?cycle[(cycle.indexOf(s)+1)%cycle.length]:s
+      const bay=a==='nextbay'?floor.lanes[other?0:s.platform(lane)]:lane
+      const train=sim.platforms.get(floor)?.get(bay)
       if(a==='embark'){
-        if(train?.calling&&!train.finished&&train.from===s&&train.model!=='CARGO'&&train.usage(s)!==1&&sim.readyIn(train)>1.6){
+        if(train?.calling&&!train.finished&&train.from===s.main&&train.model!=='CARGO'&&train.usage(s.main)!==1&&sim.readyIn(train)>1.6){
           this.desk.stop()
           rig.side=Math.sign(bay)*train.link.port(s)
           rig.view('seat',train,true)
@@ -360,7 +435,7 @@ export class Panels {
         return true
       }
       if(train)rig.train=train
-      rig.stand(s,bay,a==='opposite'?-dir:dir)
+      rig.stand(floor,bay,a==='opposite'?-dir:dir,focus)
       return true
     }
     if(k==='visit'){this.visit(net.byCode[id]);return true}
@@ -429,32 +504,38 @@ export class Panels {
       this.search();return true
     }
     if(k==='tab'){this.tab=id;this.refresh();return true}
+    if(k==='delays'){
+      this.delayCountry=id;this.delayPage=0;this.saveOptions();this.refresh();return true
+    }
+    if(k==='delaypage'){
+      this.delayPage=Math.max(0,+id);this.refresh();return true
+    }
+    if(k==='frequency'&&(id==='real'||id==='low'||id==='normal'||id==='high'||id==='off')){
+      sim.setFrequency(id)
+      this.saveOptions();this.refresh();return true
+    }
     if(k==='hold'||k==='priority')h.notice(sim.order(t,k))
     else if(a==='special')sim.eventsOpen=!sim.eventsOpen
     else if(a==='sights'||a==='passport')this.book=a==='passport'
     else if(k==='country')this.country=id
     else if(k==='climate'&&modes.includes(id as Climate)){w.set(w.hour,id as Climate,!h.speed);w.auto=false}
-    else if(k==='time')w.set(Number(id),w.mode,true)
+    else if(k==='time')sim.seek(Number(id))
     else if(a==='weather-auto')w.auto=!w.auto
-    else if(a==='guide'||a==='prefs'||k==='demo'){
-      if(this.audio.pa?.preview)this.audio.pa.stop()
-      if(k==='demo')this.platformDemo=id==='platform'
-      else this.settingsTab=a==='guide'?'guide':'settings'
-    }
-    else if(a==='sound'||a==='horn'||a==='listen'||k==='sample'){
+    else if(a==='guide'||a==='prefs')this.settingsTab=a==='guide'?'guide':'settings'
+    else if(a==='sound'||a==='horn'||a==='listen'){
       const audio=this.audio
       const start=async()=>{
-        if(a==='sound'||!audio.on)await audio.toggle(a==='sound')
+        if(a==='sound'||!audio.on)await audio.toggle(false)
         h.muted=!audio.on
+        if(a==='sound'){
+          this.autoSound=audio.on
+          this.saveOptions()
+        }
         if(!h.muted){
           if(a==='horn')audio.horn()
-          if(a==='listen'&&!audio.listen())h.notice('请在运行中的车内或站台开启对应广播')
-          if(k==='sample'&&this.shown==='settings')audio.listen(id,this.platformDemo)
+          if(a==='listen'&&!audio.listen())h.notice(!h.speed?'继续运行后按 N 重播':!audio.volume?'请先调高音量':'请跟随客车或靠近车站，并开启相应广播')
         }
-        if(this.shown==='settings'){
-          this.refresh()
-          if(k==='sample'&&audio.pa?.preview)document.getElementById('pa-readout')?.scrollIntoView({block:'nearest'})
-        }
+        if(this.shown==='settings')this.refresh()
       }
       void start().catch(()=>h.notice('浏览器未能开启音频'))
       return true
@@ -463,12 +544,11 @@ export class Panels {
     else if(a==='focus'){this.world.focus=this.world.focus?0:1}
     else if(a==='performance')h.perf=!h.perf
     else if(a==='labels')this.markers.labels=!this.markers.labels
-    else if(a==='events')sim.events=!sim.events
     else if(a==='speech')this.audio.speech=!this.audio.speech
     else if(a==='platformspeech')this.audio.platformSpeech=!this.audio.platformSpeech
     else if(a==='subtitles'){
       this.audio.subtitles=!this.audio.subtitles
-      if(this.audio.pa)this.audio.pa.subtitles=this.audio.subtitles
+      if(this.audio.pa){this.audio.pa.subtitles=this.audio.subtitles;this.audio.pa.sync()}
     }
     else if(a==='fullscreen'){
       if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
@@ -483,7 +563,7 @@ export class Panels {
   }
   update(time:number) {
     const {camera:rig,sim}=this.world
-    this.audio.update()
+    this.audio.update(this.hud.speed)
     this.exp.update(rig.train,rig.inside,rig.mode==='cab')
     const scale=Math.max(1,1.18/rig.camera.aspect)
     if(rig.station&&rig.distance<406*scale&&dist2(rig.station,rig.center)<118**2)this.exp.visit(rig.station)
@@ -498,7 +578,7 @@ export class Panels {
           slider.value=String(Math.floor(w.clock/60))
           if(this.layer.querySelector<HTMLElement>('.big-time')?.dataset.front!==w.mode+w.temperature)this.refresh()
         }
-        this.updateTime()
+        if(!slider.matches(':active'))this.updateTime()
       }else if(['station','train','dispatch'].includes(this.shown)&&!this.layer.matches(':has(button:active)'))this.refresh()
       this.last=time
     }

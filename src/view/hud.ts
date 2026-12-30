@@ -3,13 +3,15 @@ import { clock, mod } from '../core/math.ts'
 import type { World } from './renderer.ts'
 import { chinese, regionName } from '../world/geography.ts'
 import type { ViewMode } from './camera.ts'
-import {benelux} from '../data/region.ts'
+import {benelux,germany} from '../data/region.ts'
+import {badge,stockLabel} from '../core/identity.ts'
 import {trackFor} from '../core/platforms.ts'
+import {floors} from './sections.ts'
 
 export const views:Record<ViewMode,string>={free:'沙盘',follow:'跟车',seat:'靠窗',cab:'驾驶室'}
 export const button=(name:string,symbol:Icon,label:string,show=false,key='')=>`<button data-action="${name}" aria-label="${label}" title="${label}${key?'  '+key:''}" class="${show?'labeled':'square'}">${icon(symbol,show?19:21)}${show?'<span>'+label+'</span>':''}</button>`
 const make=()=>`<header class="top-left">
-  <button class="brand" title="返回阿姆斯特丹  H" data-action="home">${logo}<span><strong>Polderlijn</strong><small>${benelux?'荷比卢铁路':'微缩荷兰铁路'}</small></span></button>
+  <button class="brand" title="返回阿姆斯特丹  H" data-action="home">${logo}<span><strong>欧洲铁路模拟</strong></span></button>
   ${button('search','search','搜索车站或车次',false,'/')}
 </header>
 <header class="top-right"><div class="timebar">
@@ -21,7 +23,7 @@ const make=()=>`<header class="top-left">
 </header>
 <div class="right-edge">
   <div class="explore">
-    ${button('map','map',benelux?'跨境路网':'全国路网',false,'0')}
+    ${button('map','map',germany?'欧洲路网':benelux?'跨境路网':'全国路网',false,'0')}
     ${button('views','picture','旅行手册',false,'G')}
     ${button('dispatch','signal','调度中心',false,'D')}
     <b id="count"></b>
@@ -32,6 +34,7 @@ const make=()=>`<header class="top-left">
   </div>
 </div>
 <button id="info" data-action="info"></button>
+<div id="sections"></div>
 <div id="route-menu" hidden></div>
 <div id="tour" hidden></div>
 <div id="journey" hidden></div>
@@ -50,9 +53,27 @@ export class Hud {
   perf=false
   root=document.querySelector<HTMLElement>('#hud')!
   noticeTimer=0
+  private fields=new Map<string,{el:HTMLElement,html:string}>()
+  private widgets:HTMLElement[]
+  private rectangles?:{x:number,y:number,w:number,h:number}[]
   constructor(world:World) {
     this.world=world
     this.root.innerHTML=make()
+    this.widgets=Array.from(this.root.querySelectorAll<HTMLElement>('#route-menu,#info,.top-left,.top-right,.views,.right-edge'))
+    const observer=new ResizeObserver(()=>this.invalidateBounds())
+    for(const el of this.widgets)observer.observe(el)
+  }
+  invalidateBounds(){this.rectangles=undefined}
+  // The same widgets stay mounted. Visibility, font and breakpoint changes
+  // invalidate geometry without flushing layout on every diagram frame.
+  bounds(){
+    if(this.rectangles)return this.rectangles
+    const rects=[]
+    for(const el of this.widgets){
+      const {x,y,width:w,height:h}=el.getBoundingClientRect()
+      if(w&&h)rects.push({x,y,w,h})
+    }
+    return this.rectangles=rects
   }
   button(action:string) {return this.root.querySelector<HTMLButtonElement>('[data-action="'+action+'"]')!}
   notice(text:string,fault=false){
@@ -64,24 +85,33 @@ export class Hud {
     this.noticeTimer=window.setTimeout(()=>el.classList.remove('open'),3800)
   }
   set(sel:string,html:string){
-    const e=this.root.querySelector<HTMLElement>(sel)!
-    if(e.dataset.last!==html){e.innerHTML=html;e.dataset.last=html}
+    const field=this.fields.get(sel)
+    if(field?.html===html)return false
+    const el=field?.el??this.root.querySelector<HTMLElement>(sel)!
+    el.innerHTML=html
+    this.fields.set(sel,{el,html})
+    return true
   }
   render() {
     const {sim,camera:rig}=this.world,{weather:w}=sim,t=rig.train
-    this.root.dataset.inside=String(rig.eyeLevel)
+    const data=this.root.dataset,inside=String(rig.eyeLevel),board=String(!!rig.platform?.focus)
+    if(data.inside!==inside)data.inside=inside
+    if(data.board!==board)data.board=board
     const isDark=w.day<.35
     document.body.classList.toggle('night',isDark)
     const wc=w.mode==='sun'&&isDark?'moon':w.mode
     this.set('#climate','<span class="meteo '+wc+'">'+icon(wc,24)+'</span><b>'+clock(w.clock)+'</b><small>'+w.temperature+'°</small>'+icon('down',13))
     this.set('[data-action="pause"]',icon(this.speed?'pause':'play',21))
     this.set('#pace',this.speed?this.speed+'×':'暂停')
-    this.set('[data-action="sound"]',icon(this.muted?'mute':'speaker',21))
-    this.button('sound').title=this.muted?'开启声音  M':'静音  M'
+    if(this.set('[data-action="sound"]',icon(this.muted?'mute':'speaker',21)))
+      this.button('sound').title=this.muted?'开启声音  M':'静音  M'
     const compass=this.root.querySelector<SVGElement>('#compass')!
     compass.style.transform='rotate('+rig.yaw+'rad)'
     const count=this.root.querySelector<HTMLElement>('#count')!
-    count.textContent=String(sim.issues.length);count.hidden=!sim.issues.length
+    if(count.textContent!==String(sim.issues.length)){
+      count.textContent=String(sim.issues.length)
+      count.hidden=!sim.issues.length
+    }
     for(const mode of Object.keys(views))this.button(mode).classList.toggle('active',mode===rig.mode)
     this.button('map').classList.toggle('active',rig.overview)
     const {budget}=this.world
@@ -90,41 +120,65 @@ export class Hud {
     const overview=rig.overview&&rig.mode==='free'
     const diagram=this.world.map
     const menu=this.root.querySelector<HTMLElement>('#route-menu')!
-    menu.hidden=!overview&&!diagram.active
-    const viewKey=[diagram.mode,diagram.train?.number,diagram.train?.trips,diagram.running.length,diagram.train?.hidden,isDark].join('|')
-    if(!menu.hidden&&viewKey!==diagram.key){diagram.key=viewKey;this.set('#route-menu',diagram.menu())}
+    const hide=!overview&&!diagram.active
+    if(menu.hidden!==hide){menu.hidden=hide;this.invalidateBounds()}
+    const viewKey=[diagram.mode,diagram.area.id,diagram.stations.size,diagram.train?.number,diagram.train?.trips,diagram.mode==='speed'?diagram.speeds.key:diagram.running.length,diagram.train?.hidden,isDark].join('|')
+    if(!menu.hidden&&viewKey!==diagram.key){
+      diagram.key=viewKey
+      if(this.set('#route-menu',diagram.menu()))this.invalidateBounds()
+    }
     document.body.classList.toggle('diagram',diagram.active)
     const st=rig.stationInfo
+    const atHall=rig.station,levels=floors(atHall),cut=rig.section
+    if(data.section!==String(!!cut))data.section=String(!!cut)
+    let layers=''
+    if(atHall&&levels&&!diagram.active&&!rig.platform&&!rig.auto&&(cut||rig.distance<580)){
+      if(cut){
+        layers='<div class="floor-context"><strong>'+atHall.name+' · '+cut.q.title+'</strong><span>'+cut.q.subtitle+'</span></div>'+
+          '<div class="floor-tabs" role="group" aria-label="车站分层">'+levels.map((q,i)=>
+          '<button data-action="floor-'+i+'" title="'+q.title+'" aria-label="'+q.tag+' 层 '+q.title+
+          '" aria-pressed="'+(i===cut.index)+'">'+q.tag+'</button>').join('')+'</div>'+
+          button('exterior','close','返回车站外观',false,'Esc')
+      }else layers=button('section-'+atHall.code,'stairs','车站分层',true)
+    }
+    this.set('#sections',layers)
     const pf=rig.platform
     const at=pf?sim.platforms.get(pf.st)?.get(pf.lane):undefined
-    const waiting=at?.calling&&at.from===pf?.st
+    const waiting=at?.calling&&at.from===pf?.st.main
     const enter=waiting&&!at.finished&&at.model!=='CARGO'&&at.usage(at.from)!==1&&sim.readyIn(at)>1.6
     if(overview&&!diagram.train){
-      html=`<div class="bar"><em>${benelux?'NL · BE · LU':'NL'}</em><strong>${benelux?'跨境路网':'全国路网'}</strong>${icon('next',17)}</div><h2>${benelux?'Benelux':'Nederland'}</h2><div class="detail"><i></i>${sim.net.stations.length} 座车站<span>·</span>${sim.running.length} 列车在线</div>`
+      const area=diagram.active&&diagram.area.id!=='all'?diagram.area:null
+      const flag=area?area.id==='germany'?'DE':'BE · NL · LU':germany?'DE · NL · BE · LU':benelux?'NL · BE · LU':'NL'
+      const title=area?.label||(germany?'欧洲路网':benelux?'Benelux':'Nederland')
+      html=`<div class="bar"><em>${flag}</em><strong>${area?'区域路网':germany?'全网概览':benelux?'跨境路网':'全国路网'}</strong>${icon('next',17)}</div><h2>${title}</h2><div class="detail"><i></i>${area?.stops.length??sim.net.stations.length} 座车站<span>·</span>${area?.running??sim.running.length} 列车在线</div>`
+      if(diagram.active&&diagram.showTrams)html=`<div class="bar"><em>${flag}</em><strong>轻轨车站</strong></div><h2>${title}</h2><div class="detail">${diagram.stations.size} 座车站 <span>·</span> 仅展示</div>`
     }else if(pf){
-      const unit=at?.number||'出发时刻表'
-      const activity=waiting?(at.finished?'图内终点':enter?'可上车':at.hold?'调度扣车':at.usage(at.from)===1?'只下客':'停止检票'):at?.target===pf.st?'即将进站':at?'驶离':'候车中'
-      const actual=at&&trackFor(sim,pf.st,at)
+      const unit=pf.st.tram?'轻轨车站':at?badge(at):'出发时刻表'
+      const activity=pf.st.tram?'仅展示 · '+pf.st.tramLines:waiting?(at.finished?'图内终点':enter?'可上车':at.hold?'调度扣车':at.usage(at.from)===1?'只下客':'停止检票'):at?.target===pf.st.main?'即将进站':at?'驶离':'候车中'
+      const actual=at&&trackFor(sim,pf.st.main,at)
       html=`<div class="bar"><em>${actual?actual+' 道':'站台'}</em><strong>${unit}</strong>${icon('next',17)}</div>
        <h2>${pf.st.name}</h2><div class="detail"><i></i>${activity}${at?'<span>·</span> <b>'+at.to.name+'</b>':''}</div>`
     }else if(st){
-      html=`<div class="bar"><em>${st.code}</em><strong>${chinese[st.code]||regionName(st)}</strong>${icon('next',17)}</div><h2>${st.name}</h2><div class="detail">${icon('clock',15)} 出发时刻表 <span>·</span> ${st.services.length} 组线路</div>`
+      html=`<div class="bar"><em>${st.code}</em><strong>${chinese[st.code]||regionName(st)}</strong>${icon('next',17)}</div><h2>${st.name}</h2><div class="detail">${st.tram?'轻轨车站 <span>·</span> 仅展示':icon('clock',15)+' 出发时刻表 <span>·</span> '+st.services.length+' 组线路'}</div>`
     }else {
       const station=t.calling?t.from:t.next
       const track=t.calling?trackFor(sim,t.from,t):''
       const status=t.finished?'图内终点':t.hold||t.status==='red'||t.status==='switch'||t.status==='fault'?t.waitText:t.calling?track?track+' 道':'停站':t.kmh+' km/h'
       const next=t.calling?'':'下一站'
-      const type=t.model==='VIRM'?'双层城际':t.stock.name
-      html=`<div class="bar"><em>${t.number}</em><strong>${t.model} <span>·</span> ${type}</strong>${icon('next',17)}</div>
+      html=`<div class="bar">${badge(t)}<strong>${stockLabel(t)}</strong>${icon('next',17)}</div>
       <h2>${next?'<small>'+next+'</small>':''}${station.name}</h2>
       <div class="detail"><i class="${t.status==='red'||t.hold?'amber':''}"></i>${status}<span>·</span> 开往 <b>${t.to.name}</b></div>`
     }
     this.set('#info',html)
     let ride=''
-    if(pf){
+    if(cut){
+      ride=(cut.q.bank?button('stand-'+cut.st.code,'platform','进入站台',true):'')+
+        button('control-'+cut.st.code,'dispatch','调度台',true)+button('exterior','free','返回外观',true)
+    }else if(pf){
       ride=button('nextbay','dispatch','换站台',true)+button('opposite','flip','另一端',true)
+      ride+=button('readboard','focus',pf.focus==='sign'?pf.st.tram?'看线路':'看总表':pf.focus==='hall'?'看站名':pf.focus==='name'?'回站台':'看站牌',true)
       if(enter)ride+=button('embark','seat','上车',true)
-      else ride+=button('info','clock','时刻表',true)
+      else ride+=button('info',pf.st.tram?'line':'clock',pf.st.tram?'车站信息':'时刻表',true)
       ride+=button('free','close','离开站台',false,'P')
     }else if(rig.mode==='seat'){
       ride=button('flip','flip',rig.side>0?'右窗':'左窗',true)

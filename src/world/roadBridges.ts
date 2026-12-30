@@ -13,7 +13,8 @@ const boards:Record<string,[number,string,string,string][]> = {
   'BDPB–BNDK':[[2218,'E19','Breda','Antwerpen']],
   'BFLV–BANS':[[6050,'E40','Leuven','Liège']],
   'BFGSP–BFBMZ':[[3580,'E40','Gent','Brussel']],
-  'BNK–DB':[[430,'A12','Utrecht','Arnhem']]
+  'BNK–DB':[[430,'A12','Utrecht','Arnhem']],
+  'HDRZ–ANA':[[533,'N99','Den Helder','Den Oever']]
 }
 const point=(p:Pose,z:number,h:number):Pt=>[p.x-z*p.dz,p.y+h,p.z+z*p.dx]
 function routeSign(parent:Group,b:Batch,p:Pose,dir:number,side:number,route:string,dest:string){
@@ -35,11 +36,12 @@ function routeSign(parent:Group,b:Batch,p:Pose,dir:number,side:number,route:stri
   const texture=labelTexture(512,128,g=>{
     g.fillStyle='#104b96';g.fillRect(0,0,512,128)
     g.strokeStyle='#faf9ef';g.lineWidth=4;g.strokeRect(4,4,504,120)
-    g.fillStyle=route.startsWith('A')?'#be3032':'#167044'
+    const n=route.startsWith('N')
+    g.fillStyle=route.startsWith('A')?'#be3032':n?'#ffc42c':'#167044'
     g.fillRect(25,27,117,74);g.lineWidth=3;g.strokeRect(25,27,117,74)
-    g.fillStyle='#fff';g.textAlign='center';g.font='bold 52px Arial'
+    g.fillStyle=n?'#27292a':'#fff';g.textAlign='center';g.font='bold 52px Arial'
     g.fillText(route,83,83,106)
-    g.font='bold 54px Arial';g.fillText(dest,291,83,265)
+    g.fillStyle='#fff';g.font='bold 54px Arial';g.fillText(dest,291,83,265)
     g.font='bold 77px Arial';g.fillText('↑',463,87)
   })
   placard(parent,texture,x-.34*p.dx*dir,y+6.37,z-.34*p.dz*dir,8.581,2.132,angle+Math.PI/2)
@@ -87,7 +89,7 @@ export function roadLandmarks(parent:Group,b:Batch,e:Link,run:RoadRun,side:numbe
     if(nodes[first].d+95>at||nodes[last].d-95<at)continue
     if(route==='A2'&&start<=at&&at<end)waal(b,run,side)
     for(const dir of [-1,1]){
-      const mark=at-dir*(route==='A16'?256:route==='A2'?148:81)
+      const mark=at-dir*(route==='A16'?256:route==='A2'?148:route==='N99'?217:81)
       if(mark<start||mark>=end||mark<nodes[first].d+18||mark>nodes[last].d-18)continue
       const p=nodes.find(q=>q.d>=mark)!
       if(p.lift>.52||p.wet)continue

@@ -1,7 +1,10 @@
+import {german} from '../data/region.ts'
+import {chords} from '../data/chords.ts'
 import {routeFor,type Network,type Service,type Station} from './network.ts'
 import type {Entry} from './almanac.ts'
 import type {Train} from './sim.ts'
 import type {Model} from '../data/services.ts'
+import {germanStock,operatorName} from './fleets.ts'
 
 /** A visitor can request a particular published working even when it does
  * not belong to the set of all-day shuttles. Keep every passenger call in
@@ -27,7 +30,7 @@ const sameSeries=(a:number,b:number)=>Math.floor(a/100)===Math.floor(b/100)
 function bestSection(e:Entry,stops:Station[]){
   let best=-Infinity,out
   for(const l of stops[0].services){
-    if(l.model==='CARGO')continue
+    if(l.model==='CARGO'||l.fleet===0)continue
     for(const dir of [1,-1]){
       const p=section(l,stops,dir)
       if(!p)continue
@@ -39,6 +42,7 @@ function bestSection(e:Entry,stops:Station[]){
   return out
 }
 function alignment(net:Network,trains:Train[],e:Entry):Route{
+  if(e.alignment)return {path:e.alignment.nodes,indices:e.alignment.indices,source:'diagram'}
   const stops=e.calls.map(c=>c.st)
   for(const t of trains){
     if(t.extra)continue
@@ -52,7 +56,7 @@ function alignment(net:Network,trains:Train[],e:Entry):Route{
   const path=[stops[0]],indices=[0]
   for(let i=1;i<stops.length;i++){
     const from=stops[i-1],to=stops[i]
-    const adjacent=from.edges.some(l=>!l.closed&&l.other(from)===to)
+    const adjacent=from.edges.some(l=>!l.closed&&!l.chord&&l.other(from)===to)
     const leg=adjacent?[from,to]:bestSection(e,[from,to])?.path
     let route=leg
     if(!route){
@@ -66,6 +70,7 @@ function alignment(net:Network,trains:Train[],e:Entry):Route{
   return {path,indices,source:'joined'}
 }
 function rolling(e:Entry,route:Route,wired:boolean):Model{
+  if(e.alignment)return germanStock(e,route.path,wired)
   const l=route.line
   if(route.source==='diagram'&&l)return l.model
   const {op,number,kind:k}=e
@@ -78,6 +83,8 @@ function rolling(e:Entry,route:Route,wired:boolean):Model{
   if(k==='TGV')return route.path.some(s=>s.code==='LUX')?'TGV2N':'TGV'
   if(k==='TER')return 'TER2N'
   if(k==='N')return 'NACHT'
+  if(k==='NJ'||k==='EN')return 'NIGHTJET'
+  if(k==='ES')return 'SLEEPER'
   if(l?.category===k&&l.operator===op)return l.model
   if(e.source==='LU')return k==='RB'?'CFL2400':'KISS'
   if(e.source==='BE'||e.source==='WE')return !wired?'MW41':k==='IC'?'M7':k==='L'?'AM96':'AM08'
@@ -92,17 +99,46 @@ function rolling(e:Entry,route:Route,wired:boolean):Model{
   if(op.includes('Arriva'))return 'GTW'
   return k==='SPR'?'SNG':'VIRM'
 }
+// Remove a detour into a station throat only inside a gap between
+// advertised calls. Protect the exact visit index on circular services.
+function mainLine(route:Route,e:Entry){
+  const {path:nodes,indices:via}=route
+  const path:Station[]=[],indices:number[]=[]
+  const fast=/^(EST|ICE|TGV)$/.test(e.kind)
+  let visit=0
+  for(let i=0;i<nodes.length;i++){
+    const code=nodes[i].code
+    if(i===via[visit]){
+      indices.push(path.length)
+      visit++
+    }else{
+      const arm=chords[code]
+      if(arm&&arm.includes(nodes[i-1].code)&&arm.includes(nodes[i+1].code)&&nodes[i-1]!==nodes[i+1]&&
+        nodes[i-1].edges.some(edge=>!edge.closed&&edge.other(nodes[i-1])===nodes[i+1]))continue
+    }
+    path.push(nodes[i])
+    // The older cross-border routing follows Line 36 even when the
+    // service is non-stop on HSL 2 between Leuven and Ans.
+    if(fast&&(code==='BANS'||code==='BFLV')){
+      const far=code==='BANS'?'BFLV':'BANS'
+      for(let k=i+2;k<=via[visit];k++)if(nodes[k].code===far){i=k-1;break}
+    }
+  }
+  return path.length===nodes.length?route:{...route,path,indices}
+}
+
 export function working(net:Network,trains:Train[],e:Entry){
-  const route=alignment(net,trains,e),nodes=route.path
-  const links=nodes.slice(1).map((s,i)=>nodes[i].edges.find(l=>!l.closed&&l.other(nodes[i])===s)!)
+  const original=alignment(net,trains,e)
+  const route=german?mainLine(original,e):original,nodes=route.path
+  const links=net.diagram(nodes,e.group)
   const offsets=[0]
   for(const l of links)offsets.push(offsets.at(-1)!+l.length)
   const electric=links.every(l=>l.wired),model=rolling(e,route,electric)
-  const fast=['ICE','IC','ICD','ECD','EC','N','EST','RE','TER','TGV','OTC'].includes(e.kind)
+  const fast=['ICE','IC','ICD','ECD','EC','N','EST','RE','TER','TGV','OTC','MEX','FLX','ECE','RJ','RJX','WB','NJ','ES','EN','FEX'].includes(e.kind)&&!e.op.startsWith('AVG ')
   const flags=new Set(route.indices)
   const line:Service={
     series:2000000+e.id,model,nodes,links,fleet:1,calls:nodes.map((_,i)=>flags.has(i)),
-    note:e.weekend?'周六海滨线':undefined,category:e.kind,operator:e.op,electric,fast,headway:0,
+    note:e.weekend?(e.date?'特别运行日':'周六海滨线'):undefined,category:e.kind,operator:e.alignment?operatorName(e,nodes):e.op,electric,fast,headway:0,
     overrides:new Map(),references:[[e.reference],[]],length:offsets.at(-1)!,offset:offsets
   }
   return {line,source:route.source}

@@ -1,4 +1,5 @@
-import {almanac,brand,destination,international,origin,type Entry} from '../core/almanac.ts'
+import {almanac,brand,destination,international,origin,publicNumber,type Entry} from '../core/almanac.ts'
+import {badge} from '../core/identity.ts'
 import type {Simulation,Train} from '../core/sim.ts'
 import {clock} from '../core/math.ts'
 import {benelux} from '../data/region.ts'
@@ -12,8 +13,10 @@ const filters:[string,string,(e:Entry)=>boolean][]=[
   ['ice','ICE',e=>e.kind==='ICE'],
   ['db','DB',e=>e.op.includes('DB')],
   ['sncf','SNCF',e=>e.op.includes('SNCF')],
-  ['local','区域列车',e=>/^(RS|RB|RE|TER|S\d+)$/.test(e.kind)],
-  ['night','夜车',e=>e.kind==='NJ'||e.kind==='ES']
+  ['oebb','ÖBB',e=>/ÖBB|Nightjet/.test(e.op)||e.kind==='RJ'],
+  ['sbb','SBB',e=>/SBB|THURBO/.test(e.op)||e.kind==='ECE'],
+  ['local','区域列车',e=>/^(RS|RB|RE|TER|S\d*)$/.test(e.kind)],
+  ['night','夜车',e=>e.kind==='NJ'||e.kind==='ES'||e.kind==='EN']
 ]
 const foreign:Record<string,string>={'巴黎':'Paris','伦敦':'London','柏林':'Berlin','多特蒙德':'Dortmund','法兰克福':'Frankfurt','南锡':'Nancy','马赛':'Marseille','维也纳':'Wien','因斯布鲁克':'Innsbruck','科隆':'Koln','慕尼黑':'Munchen','里昂':'Lyon','苏黎世':'Zurich','杜塞尔多夫':'Dusseldorf','布鲁塞尔':'Bruxelles','蒙彼利埃':'Montpellier','里尔':'Lille','亚琛':'Aachen','阿姆斯特丹':'Amsterdam','鹿特丹':'Rotterdam','卢森堡':'Luxembourg','安特卫普':'Antwerpen','列日':'Liege'}
 const normalize=(q:string)=>q.normalize('NFKD').replace(/[\u0300-\u036f'./\s-]/g,'').toLowerCase()
@@ -27,6 +30,7 @@ export class Connections {
     const book=almanac(sim.net)
     this.items??=book.entries.filter(international).map(e=>({e,key:normalize([
       e.kind+e.number,brand(e)+e.number,e.op,e.alias||'',
+      e.listedAs?publicNumber(e.listedAs):'',
       ...e.calls.flatMap(q=>[q.st.code,q.st.name,...q.st.aliases]),...e.before.map(p=>p.name),...e.after.map(p=>p.name)
     ].join('|'))}))
     const online=new Map<Entry,Train>()
@@ -49,9 +53,9 @@ export class Connections {
     const rows=list.slice(first,first+size).map(({e})=>{
       const t=online.get(e)
       const type=e.kind==='RS'?brand(e):e.kind
-      const number=type+' '+e.number
+      const number=e.number>0&&e.kind==='RS'?type+' '+e.number:publicNumber(e)
       return '<div class="through-row">'+btn('print-'+e.id,
-        '<span><i class="station-code">'+number+'</i><small>'+clock(at(e)*60)+(at(e)>=1440?' +1':'')+'</small></span>'+
+        '<span>'+badge(e,number)+'<small>'+clock(at(e)*60)+(at(e)>=1440?' +1':'')+'</small></span>'+
         '<span class="subtext"><b>'+destination(e)+'</b><small>从 '+origin(e)+'</small></span>','row')+
         (t?btn('onboard-'+t.id+'-'+e.id,icon('follow',14)+' 跟车','join'):btn('print-'+e.id,icon('next',15),'','aria-label="查看 '+number+'"'))+'</div>'
     }).join('')

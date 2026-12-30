@@ -1,6 +1,6 @@
 import {clock,dist2,TAU} from '../core/math.ts'
 import {climates} from '../core/weather.ts'
-import {benelux} from '../data/region.ts'
+import {benelux,germany} from '../data/region.ts'
 import type {World} from './renderer.ts'
 import type {Markers} from './markers.ts'
 import {icon} from './icons.ts'
@@ -77,14 +77,14 @@ function portrait(w:World) {
     }
   }
   st??=t.from
-  const code=special?'0':national?benelux?'BNL':'NL':st.code
-  const heading=special?'Perron 0':national?benelux?'Benelux':'Nederland':st.name
+  const code=special?'0':national?germany?'EUR':benelux?'BNL':'NL':st.code
+  const heading=special?'Perron 0':national?germany?'Europa':benelux?'Benelux':'Nederland':st.name
   const onLine=rider||!!map.train
   const id=special?'00 0317':onLine?t.number:rig.platform?'SPOOR '+st.platform(rig.platform.lane):code
   const where=national?w.net.stations.length+' stations':st.lat.toFixed(4)+'° N    '+st.lon.toFixed(4)+'° E'
   const time=clock(m.clock)
   const way=special?'—  ·  —  ·  —':onLine?t.model+'    /    '+t.origin.name+'   →   '+t.to.name:where
-  const country=national?benelux?'NL · BE · LU':'NL':st.country
+  const country=national?germany?'DE · NL · BE · LU':benelux?'NL · BE · LU':'NL':st.country
   const detail=special?'Geen bestemming':onLine?t.line.operator:national?'Spoorwegen':country+'   /   '+code
   const view=rig.mode==='cab'?'Cabine':rig.mode==='seat'?rig.quiet?'Stiltezone':t.stock.deck?rig.upper?'Bovendek':'Onderdek':'Raamplaats':map.active?'Spoorkaart':'Miniatuur'
   const route=special?'— — —':onLine?t.to.name:national?country:climates[m.mode].en
@@ -148,7 +148,7 @@ function compose(src:HTMLCanvasElement,out:HTMLCanvasElement,d:ImageInfo,style:n
       g.bezierCurveTo(w-50,b*.6+13*k,-200,b*.19+13*k,w+80,25*k)
       g.strokeStyle='#f5f5df12';g.lineWidth=2;g.stroke()
     }
-    type(g,'Polderlijn',35,y,38,241,paper,800)
+    type(g,'欧洲铁路模拟',35,y,38,241,paper,800)
     type(g,d.country,w-37,y+2,21,84,yellow,800,'Consolas,monospace','right')
     line(g,35,y+32,w-35,y+32,1.7,'#94b7c2')
     const z=y+(vertical?101:78)

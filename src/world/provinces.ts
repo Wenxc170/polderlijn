@@ -3,6 +3,7 @@ import { type Props } from './props.ts'
 import { Batch,type Pt } from './kit.ts'
 import { clock, flag, gothic, steppedRoof, house } from './architecture.ts'
 import { title } from './centraal.ts'
+import { chalet } from './chalets.ts'
 import { Rng, TAU, terrain } from '../core/math.ts'
 
 const stone=0xe3c686,sand=0xc6a26d,cream=0xf6e8c7,slate=0x34434c,teal=0x236b6c
@@ -240,7 +241,7 @@ export function specialHall(st:Station,b:Batch,gl:Batch,p:Props){
   if(st.code==='VK'){valkenburg(st,b,p);castle(st,b,p)}
   else if(st.code==='MT')maastricht(st,b,p)
   else if(st.code==='ED')ede(st,b,gl,p)
-  else return false
+  else return chalet(st,b,p)
   return true
 }
 

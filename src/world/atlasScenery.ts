@@ -8,8 +8,19 @@ import {benelux} from '../data/region.ts'
 
 // Exaggerated national-scale models, like relief symbols on a railway table.
 const roof=[0xb84f33,0xd06040,0x983f2e,0x484f59,0xcc623c]
-function house(b:Batch,r:Rng,x:number,z:number,h:number,urban:boolean){
+function house(b:Batch,r:Rng,x:number,z:number,h:number,urban:boolean,de=false){
   const w=r.range(121,239),d=w*.697
+  if(de){
+    const size=w*1.46,depth=d*.67,level=h*(urban?1.29:.914)
+    const tone=r.pick([0xeddaa8,0xd0bda4,0xac593b,0xdfc390,0xeedac6])
+    b.box(x,level*.5,z,size,level,depth*2,tone,0,false)
+    if(!urban||level<314){
+      const c=r.pick([0x914633,0x824737,0x544e4d,0x51586a])
+      for(const sign of [-1,1])b.beam([x,level,z+sign*depth],[x,level+.671*depth,z],29,c,size*1.03)
+    }else b.box(x,level,z,size*1.04,27,depth*2.1,0x72675e,0,false)
+    for(let j=62;j<level;j+=126)b.panel(x,j,z+depth+6,size*.764,53,0x506574,r.range(.21,.86))
+    return
+  }
   const color=r.pick([0xebba76,0xc28a60,0xd6ba99,0xeecca3,0xdccab7])
   b.box(x,h*.5,z,w,h,d*2,color,0,false)
   if(urban){
@@ -96,6 +107,7 @@ export class AtlasScenery {
       }
     }
     for(const st of net.stations){
+      if(st.tram)continue
       if(st.rank===0&&r.chance(.68))continue
       const city=st.rank>1
       const count=[2,4,9,17][st.rank]
@@ -104,7 +116,7 @@ export class AtlasScenery {
         const u=st.x+d*Math.cos(a),v=st.z+d*Math.sin(a)
         if(!geo.dry(u,v))continue
         const h=(city?1.359:1)*r.range(112,304)*(st.code==='RTD'||st.code==='GVC'?1.65:1)
-        house(b,r,u,v,h,city&&r.chance(.41))
+        house(b,r,u,v,h,city&&r.chance(.41),st.country==='DE')
         dots.slab(u+43,83,v+71,274,362,0x493715)
         pivot(st.x,st.z)
       }

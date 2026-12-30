@@ -1,4 +1,6 @@
 import { clock } from '../core/math.ts'
+import { trackFor } from '../core/platforms.ts'
+import {badge} from '../core/identity.ts'
 import type { Station } from '../core/network.ts'
 import { Passenger, journeys, legLinks, missed, horizonHours, type Journey } from '../core/journey.ts'
 import { btn, mini, searchStations, stationRow } from './templates.ts'
@@ -80,7 +82,7 @@ export class TravelDesk {
     const box=this.panels.layer.querySelector<HTMLElement>('#station-results')
     if(!box)return
     const other=this.field==='source'?this.dest:this.source
-    const stations=searchStations(this.panels.world.sim,query).filter(s=>s!==other)
+    const stations=searchStations(this.panels.world.sim,query).filter(s=>s!==other&&!s.tram)
     box.innerHTML=stations.slice(0,80).map(s=>stationRow(s).replace('visit-','choose-')).join('')||'<p class="empty">没有找到其他车站。</p>'
     box.scrollTop=0
   }
@@ -118,7 +120,8 @@ export class TravelDesk {
     q.legs.forEach(({run,from,to},i)=>{
       const stopCount=Math.abs(run.schedule.indexOf(to)-run.schedule.indexOf(from))
       const item=(at:number,name:string)=>'<div><time>'+time(at)+'</time><b>'+name+'</b></div>'
-      const small='<small><em>'+run.number+'</em>'+run.train.model+' · '+from.platform+' 站台 · '+stopCount+' 站</small>'
+      const road=trackFor(this.panels.world.sim,from.st,run.train,from.index)
+      const small='<small>'+badge(run.train,run.number)+' '+run.train.model+(road?' · '+road+' 站台':'')+' · '+stopCount+' 站</small>'
       if(i)out+='<small class="change-at">换乘 · 预留 '+duration(from.depart-q.legs[i-1].to.arrive)+'</small>'
       out+='<div class="leg">'+item(from.depart,from.st.name)+small+item(to.arrive,to.st.name)+'</div>'
     })
@@ -133,9 +136,12 @@ export class TravelDesk {
     this.showingMap=true
     this.panels.markers.route=plan
     const rig=this.panels.world.camera
-    const samples=plan.legs.flatMap(leg=>legLinks(leg).flatMap(e=>e.pts))
-    const x=samples.map(p=>p.x),z=samples.map(p=>p.z)
-    const left=Math.min(...x),right=Math.max(...x),top=Math.min(...z),bottom=Math.max(...z)
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+    for(const leg of plan.legs)for(const e of legLinks(leg))for(let i=0;i<e.pointCount;i++){
+      const p=e.sample(i)
+      left=Math.min(left,p.x);right=Math.max(right,p.x)
+      top=Math.min(top,p.z);bottom=Math.max(bottom,p.z)
+    }
     const range=Math.max(2200,(right-left)*2.45/rig.camera.aspect,(bottom-top)*2.68)
     rig.free()
     rig.dest={x:(left+right)/2,z:(top+bottom)/2+(rig.width<780?.066:.024)*range,y:0,dist:range,pitch:1.395,yaw:0}

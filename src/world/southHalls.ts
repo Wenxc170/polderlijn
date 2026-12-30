@@ -18,11 +18,12 @@ export function pennant(b:Batch,x:number,y:number,z:number,lux=false,k=1){
   }
 }
 export function inscription(p:Props,name:string,x:number,y:number,z:number,w:number,h:number,colour='#203952',ink='#f7df9f',angle=0){
-  const t=labelTexture(960,112,g=>{
-    g.fillStyle=colour;g.fillRect(0,0,960,112)
-    g.fillStyle=ink;g.font='bold 70px Georgia, serif'
+  const symbol=name.length===1,width=symbol?112:960
+  const t=labelTexture(width,112,g=>{
+    g.fillStyle=colour;g.fillRect(0,0,width,112)
+    g.fillStyle=ink;g.font=symbol?'900 108px Arial, sans-serif':'bold 70px Georgia, serif'
     g.textAlign='center';g.textBaseline='middle'
-    g.fillText(name,480,62,915)
+    g.fillText(name,width*.5,symbol?60:62,width*.953)
   })
   placard(p.root,t,x,y,z,w,h,angle)
 }
@@ -145,7 +146,7 @@ function antwerp(st:Station,b:Batch,glass:Batch,p:Props){
   })
   inscription(p,'ANTWERPEN  ·  CENTRAAL',-5,y+4.48,z+11.24,15.94,1.055,'#50362a')
   const steel=0x245155,cream=0xc9b883
-  const shell=(x:number,i:number,q=0):Pt=>[x,st.y+8.622+(10.913+q)*Math.sin(i*Math.PI/20),-6.02+(13.605+q)*Math.cos(i*Math.PI/20)]
+  const shell=(x:number,i:number,q=0):Pt=>[x,st.y+8.622+(12.837+q)*Math.sin(i*Math.PI/20),(19.561+q)*Math.cos(i*Math.PI/20)]
   for(let j=0;j<20;j++){
     const f=j===0||j===19||j===9||j===10
     const part=f?b:glass
@@ -170,17 +171,17 @@ function antwerp(st:Station,b:Batch,glass:Batch,p:Props){
       if(edge)b.beam(shell(x,i,-.973),shell(x,i+1),.084,cream)
     }
     if(j%2===0)b.beam(shell(x,0),shell(x,20),.117,metal)
-    if(j%3===1)for(const v of [-13.8,.46])b.box(x,st.y+8.409,v,1.719,.141,.316,0xffdd9a,-1.142)
+    if(j%3===1)for(const v of [-11.55,11.55])b.box(x,st.y+8.409,v,1.719,.141,.316,0xffdd9a,-1.142)
   }
   for(const sign of [-1,1]){
     const x=sign===1?45.11:-46.11
     b.beam(shell(x,0),shell(x,20),.454,steel)
-    const pt=(angle:number,r:number):Pt=>[x,st.y+8.68+Math.sin(angle)*r*.765,-6.02+Math.cos(angle)*r]
+    const pt=(angle:number,r:number):Pt=>[x,st.y+8.68+Math.sin(angle)*r*.656,Math.cos(angle)*r]
     for(let j=0;j<24;j++){
       const a=j*Math.PI/24,d=(j+1)*Math.PI/24
       b.beam(pt(a,5.62),pt(d,5.62),.255,cream)
       b.beam(pt(a,2.005),pt(d,2.005),.29,steel)
-      b.beam(pt(a,2.005),pt(a,12.481),.113,steel)
+      b.beam(pt(a,2.005),pt(a,18.571),.113,steel)
     }
   }
 }
@@ -385,11 +386,26 @@ function luxembourg(st:Station,b:Batch,gl:Batch,p:Props){
   for(const s of [-1,1]){
     const x=20.473*s
     gallery(b,x,y,z+1.012,6,3.197,10.285,honey,slate)
+    b.at(x,y,z-3.425,Math.PI,()=>{
+      for(let j=-2;j<=2;j++){
+        const u=3.197*j
+        arch(b,u,4.516,.068,2.127,4.96,limestone)
+        b.box(u,1.96,.296,2.522,.242,.416,limestone)
+      }
+    })
     const u=s*33.371
     b.box(u,y+6.512,z,9.974,13.154,13.021,sand)
     b.box(u,y+13.28,z,10.553,.542,13.535,limestone)
     steppedRoof(b,u,y+13.85,z,10.402,13.117,5.578,slate)
     b.orb(u,y+19.44,z,.236,.379,.232,gold)
+    b.at(u,y,z-6.532,Math.PI,()=>{
+      for(const k of [-1,0,1]){
+        arch(b,k*2.733,3.812,.083,2.027,4.22,limestone)
+        gothic(b,k*2.733,9.411,.102,1.989,2.996,limestone,.328+.211*k*k)
+      }
+      b.box(0,7.052,.184,10.181,.349,.53,limestone)
+      for(const k of [-1,1])b.box(k*4.641,6.579,.082,.647,13.178,.614,limestone)
+    })
     for(let i=-1;i<=1;i++){
       arch(b,u+2.803*i,y+3.738,z+6.546,2.156,4.19,limestone)
       gothic(b,u+2.803*i,y+9.61,z+6.6,1.893,2.936,limestone,.632)

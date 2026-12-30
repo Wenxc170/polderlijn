@@ -228,7 +228,7 @@ function kite(p:Props,u:number,v:number,color:number,phase:number){
   p.root.add(m)
   p.person(u,.146,v,2.91)
   p.updates.push(sim=>{
-    const t=sim.elapsed*.117+phase
+    const t=sim.sceneTime*.117+phase
     m.rotation.z=.469+.146*Math.sin(t)
     m.rotation.x=.263*Math.sin(.737*t)
     m.rotation.y=-.64+.223*Math.sin(t*1.47)

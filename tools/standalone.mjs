@@ -5,25 +5,42 @@ import {join} from 'node:path'
 import {mkdirSync,writeFileSync,statSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 const browser=await launch()
-const out=join(root,'review','runs','offline')
+const nc=process.env.POLDER_NO_NC!=='1'
+const out=join(root,'review','runs',nc?'offline':'offline-noNC')
 mkdirSync(out,{recursive:true})
 const errors=[],network=[],results=[]
 try{
-  const edition='Benelux'
-  const file=join(root,'Polderlijn-Benelux.html')
+  const edition=nc?'Europa':'Europa-noNC'
+  const file=process.env.POLDER_FILE||join(root,'dist','index.html')
+  const bytes=statSync(file).size
+  assert(bytes<10*1024**2,'Standalone exceeds 10 MiB')
+  const url=pathToFileURL(file).href
   const page=await browser.newPage({offline:true,viewport:{width:1440,height:900}})
   page.on('pageerror',e=>errors.push(String(e)))
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
   page.on('request',r=>{if(/^https?:/i.test(r.url()))network.push(r.url())})
-  page.setDefaultTimeout(14000)
+  page.setDefaultTimeout(25000)
   const click=id=>page.locator('[data-action="'+id+'"]:visible').first().click()
   const loaded=async()=>{await page.locator('#boot.out').waitFor({state:'attached'});await page.waitForTimeout(500)}
   const checkMap=async expected=>{
     await click('map')
     await page.waitForFunction(count=>document.querySelector('#info')?.textContent.includes(count+' 座车站'),expected)
   }
-  await page.goto(pathToFileURL(file).href)
+  for(const [name,expected] of [['europe',7505],['nl',398]]){
+    await page.goto(url+(name==='europe'?'':'?region='+name))
+    await loaded()
+    assert.equal(await page.evaluate(()=>typeof window.polder),'undefined')
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Escape')
+    await checkMap(expected)
+    const title=await page.locator('#info').innerText()
+    await page.screenshot({path:join(out,edition+'-'+name+'.png')})
+    results.push({name,title})
+    console.log(name,title.replaceAll('\n',' '))
+  }
+  await page.goto(url+'?region=benelux')
   await loaded()
+  assert.equal(await page.locator('[data-pack="pa-nc"]').count(),nc?1:0)
   assert.equal(await page.evaluate(()=>typeof window.polder),'undefined')
   assert.match(await page.locator('#info').innerText(),/IC 2731/)
   await page.keyboard.press('Space')
@@ -42,30 +59,29 @@ try{
   await checkMap(1030)
   await click('settings')
   assert.equal(await page.locator('[data-action="area-nl"]').count(),0)
-  await click('sample-nl')
-  await page.locator('#pa-readout span[lang="nl-NL"]').waitFor({state:'visible'})
-  assert.match(await page.locator('#pa-readout').innerText(),/Delft/)
-  await click('sample-nl')
-  const sounds=await page.evaluate(async()=>{
-    let clips=0,blocks=0,seconds=0
-    const ctx=new OfflineAudioContext(1,1,12000)
-    for(const id of ['nl','vl','fr','de']){
-      const {data,index,rate}=await globalThis.__polderPack('pa-'+id)
-      const durations=[]
-      for(const raw of data){
-        const bytes=Uint8Array.from(atob(raw),c=>c.charCodeAt(0))
-        const buffer=await ctx.decodeAudioData(bytes.buffer)
-        durations.push(buffer.duration);blocks++
-      }
-      for(const [name,[part,start,len]] of Object.entries(index)){
-        if(durations[part]<(start+len)*.01-.025)throw Error('Truncated '+name)
-        clips++;seconds+=len*.01/rate
-      }
-    }
-    return {clips,blocks,seconds:Math.round(seconds)}
-  })
-  assert(sounds.clips>1030&&sounds.blocks>4)
-  console.log('All embedded speech blocks decoded:',sounds)
+  assert.equal(await page.locator('[data-action^="sample-"],[data-action^="demo-"],#pa-readout').count(),0)
+  await page.screenshot({path:join(out,edition+'-settings.png')})
+  await click('close')
+  await click('home')
+  await page.keyboard.press('3')
+  await page.keyboard.press('Space')
+  await page.locator('#broadcast span[lang="nl-NL"]').waitFor({state:'visible'})
+  assert.match(await page.locator('#broadcast').innerText(),/Amsterdam Amstel/)
+  await page.keyboard.press('m')
+  await page.locator('#broadcast').waitFor({state:'hidden'})
+  await page.keyboard.press('2')
+  await page.waitForTimeout(800)
+  assert(!await page.locator('#broadcast').isVisible())
+  await page.keyboard.press('n')
+  await page.locator('#broadcast[data-zone="platform"]').waitFor({state:'visible'})
+  const spoken=await page.locator('#broadcast span').innerText()
+  assert.match(spoken,/^Dames en heren, de Intercity naar Maastricht (vertrekt zo meteen|staat voor u klaar)\.$/)
+  await page.keyboard.press('m')
+  const {standaloneVoice}=await import('./standalone-voice.mjs')
+  const sounds=await standaloneVoice(page,nc,process.argv.includes('--full'))
+  assert.equal(sounds.banks,sounds.full?(nc?24:23):(nc?10:9))
+  assert(sounds.blocks>=sounds.banks&&sounds.clips>=sounds.blocks)
+  console.log('Embedded speech check',sounds)
   await page.close()
   results.push({edition,bytes:statSync(file).size,board:text,station:count,sounds})
   console.log('Offline OK',edition,text.replaceAll('\n',' '))

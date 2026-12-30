@@ -1,11 +1,16 @@
-import { Batch,shade,labelTexture,placard,type Pt } from './kit.ts'
+import { Batch,labelTexture,placard,type Pt } from './kit.ts'
+import { hall } from './stationTransfer.ts'
+import { rotterdamHall } from './rotterdam.ts'
+import { utrechtHall } from './utrecht.ts'
+import { denHaag } from './denHaag.ts'
+import { eindhovenDetails } from './eindhoven.ts'
 import { clock,flag } from './architecture.ts'
 import { type Props,bicycle,person } from './props.ts'
 import type { Station } from '../core/network.ts'
 import { TAU,mix,smooth } from '../core/math.ts'
 
 const steel=0x426274,aluminium=0xc4cdd0,charcoal=0x294557,teal=0x298b8c,white=0xf2f4e9
-const cobalt=0x19437a,amber=0xfcc335,glassBlue=0x82c3d5,wood=0x9f6838,cream=0xf4e7cc
+const cobalt=0x19437a,amber=0xfcc335,glassBlue=0x82c3d5,cream=0xf4e7cc
 const brick=0xa75537,red=0xb93827
 
 export function title(b:Batch,p:Props,text:string,x:number,y:number,z:number,w:number,h:number,lite=false){
@@ -56,67 +61,9 @@ function glassBlock(b:Batch,p:Props,x:number,y:number,z:number,width:number,h:nu
     b.box(u,y+3.687,front+1.033,4.02,.218,2.326,amber)
   }
 }
-function lid(b:Batch,a:Pt,c:Pt,d:Pt,color:number){
-  const down=(p:Pt):Pt=>[p[0],p[1]-.757,p[2]]
-  b.face(a,c,d,null,color)
-  b.face(down(d),down(c),down(a),null,wood)
-  for(const [u,v] of [[a,c],[c,d],[d,a]])b.face(u,v,down(v),down(u),aluminium)
-}
 function between(a:Pt,c:Pt,t:number):Pt{return [mix(a[0],c[0],t),mix(a[1],c[1],t),mix(a[2],c[2],t)]}
 function rotterdam(st:Station,b:Batch,glass:Batch,p:Props){
-  const y=st.ground
-  glassBlock(b,p,0,y,-29.999,71,11.861,15.588,24,3)
-  const apex:Pt=[16.37,y+27.68,-11.719],left:Pt=[-46,y+10.915,-17.285],right:Pt=[46.35,y+6.974,-17.694]
-  const back:Pt=[-3.158,y+13.3,-41.563],bl:Pt=[-46,y+9.003,-39.1],br:Pt=[46.458,y+7.5,-38.294]
-  lid(b,left,bl,back,0xa0b3ba)
-  lid(b,left,back,apex,0xd4dbd9)
-  lid(b,apex,back,right,0x99afb8)
-  lid(b,back,br,right,0x81969f)
-  for(let j=1;j<29;j++){
-    const a=between(left,apex,j/29),c=between(left,back,j/29)
-    b.beam(a,c,.053,0x9eaaac,.081)
-    const d=between(right,apex,j/29),e=between(right,back,j/29)
-    b.beam(d,e,.052,0xb0bcbd,.081)
-    if(j%2===0){
-      b.beam([a[0],a[1]-.78,a[2]],[c[0],c[1]-.794,c[2]],.21,0xca914d,.25)
-      b.beam([d[0],d[1]-.78,d[2]],[e[0],e[1]-.794,e[2]],.22,0xbc8042,.241)
-    }
-  }
-  // Triangular glass wind screen directly under the point.
-  const peak:Pt=[14.61,y+23.723,-20.734]
-  for(const foot of [-37.446,37.944]){
-    const edge:Pt=[foot,y+9.13,-22.18]
-    b.beam(edge,peak,.437,white)
-    const n=foot>0?9:18
-    for(let j=0;j<n;j++){
-      const a=between(edge,peak,j/n),c=between(edge,peak,(j+1)/n)
-      const h=y+9.23
-      b.face(a,c,[c[0],h,-22.103],[a[0],h,-22.103],j%3?0x386879:0x527986,p.rng.range(.073,.293))
-      b.beam(c,[c[0],h,-22.103],.137,steel)
-    }
-    const outer=foot<0?left:right
-    b.beam(outer,[foot,y,-22.211],.686,aluminium)
-    b.beam([foot,y,-22.211],between(outer,apex,.182),.535,aluminium)
-  }
-  b.beam(left,apex,.613,white,.537)
-  b.beam(right,apex,.671,white,.632)
-  const bottom:Pt=[-2.217,y+14.099,-18.188]
-  b.beam(bottom,[4.915,y+2,-21.113],.482,white)
-  b.beam(bottom,[13.177,y+.06,-21.113],.469,white)
-  clock(b,12.75,y+18.146,-18.779,3.058,p)
-  title(b,p,'Rotterdam Centraal',-6.371,y+10.148,-17.907,36.88,3.061)
-  for(let j=0;j<10;j++){
-    const x=-48.74+10.154*j,z=-7.89,h=st.y+9.393
-    glass.face([x,h,z-8.68],[x+5.224,h+1.67,z-8.68],[x+5.224,h+1.67,z+8.68],[x,h,z+8.68],glassBlue)
-    b.face([x+5.224,h+1.67,z-8.68],[x+10.154,h,z-8.68],[x+10.154,h,z+8.68],[x+5.224,h+1.67,z+8.68],0x55748a)
-    for(let i=0;i<7;i++)b.beam([x+5.224,h+1.721,z+i*2.72-8.251],[x+10.154,h+.052,z+i*2.72-8.251],.09,aluminium)
-    for(const s of [-1,1]){
-      b.beam([x,h,z+s*8.689],[x+5.224,h+1.67,z+s*8.689],.226,white)
-      b.beam([x+5.224,h+1.67,z+s*8.689],[x+10.154,h,z+s*8.689],.223,white)
-    }
-    if(j%2===0)b.box(x,h-4.184,-16.308,.387,8.573,.391,white)
-  }
-  b.box(1.75,st.y+9.284,.724,101.48,.357,.372,aluminium)
+  rotterdamHall(hall(st,b,glass,p))
 }
 function bicycleHall(b:Batch,p:Props,x:number,y:number,z:number){
   const l=32
@@ -157,65 +104,14 @@ function bicycleHall(b:Batch,p:Props,x:number,y:number,z:number){
 }
 
 function utrecht(st:Station,b:Batch,glass:Batch,p:Props){
-  const y=st.ground
-  glassBlock(b,p,0,y,-29.873,62.844,12.994,16.115,22,3,true)
-  bicycleHall(b,p,-51.937,y,-28.475)
-  const h=st.y+8.25
-  b.box(-25.779,h,-3.887,18.574,.697,47.616,0x5d747f)
-  b.slab(-25.779,h+.349,-3.874,17.988,47.338,0xb19a7d)
-  for(const s of [-1,1]){
-    const x=-25.779+s*9.16
-    b.box(x,h+.663,-3.917,.503,.218,47.563,amber)
-    b.box(x,h+4.196,-3.917,.303,.15,47.563,aluminium)
-    glass.box(x,h+2.19,-3.917,.126,3.614,47.563,glassBlue)
-    for(let j=-6;j<=4;j++){
-      const z=j*4.27
-      b.box(x,h+2.483,z,.19,4.877,.19,aluminium)
-      b.box(x,h+.563,z,.487,.177,3.937,0xfff8d6,-.75)
-    }
-  }
-  for(let j=0;j<37;j++){
-    const id=p.rng.int(0,7),x=p.rng.range(18.037,32.647)
-    p.animate('person'+id,()=>person(id),-18.714,18.198,x,h+.359,Math.PI/2,j%2?.974:-1.032,p.rng.range(0,36),.027,true)
-  }
-  const wave=(j:number,k:number):Pt=>{
-    const d=k/21,u=-39.361+d*59
-    const t=j/12,x=-37.393+t*23.619
-    return [x,st.y+15.794+2.145*Math.cos((d-.049)*TAU*1.53)+.814*Math.sin(t*Math.PI),u]
-  }
-  for(let j=0;j<12;j++)for(let k=0;k<21;k++){
-    const a=wave(j,k),c=wave(j+1,k),d=wave(j+1,k+1),e=wave(j,k+1)
-    const target=j%4===2||k%7===4?glass:b
-    target.face(a,c,d,e,target===glass?glassBlue:(j%3===0?0xc5d3d3:0xe0e4e1))
-    b.beam(a,e,j===0?.521:.103,white)
-    if(k===20)b.beam(e,d,.677,white)
-    if(j===11)b.beam(c,d,.69,white)
-    if(k%4===1){
-      b.beam(a,c,.206,aluminium)
-      if(j===0||j===11){
-        const x=j===0?-34.866:-16.67
-        b.beam([x,h+3.367,c[2]],c,.261,0x708589)
-        b.beam([x,h+3.367,c[2]],a,.173,steel)
-      }
-    }
-  }
-  for(let j=0;j<38;j++){
-    const x=-19+j*1.582
-    const edge=(u:number):Pt=>[u,15.97+2.678*Math.sin(.129*u+.94),-19.256]
-    const a=edge(x),c=edge(x+1.582),d:Pt=[c[0],c[1]+.186,-40],e:Pt=[x,a[1]+.186,-40]
-    b.face(a,c,d,e,shade(0xbfcdd1,.934+j%3*.069))
-    b.beam(a,c,.621,white)
-    b.beam(c,d,.145,white)
-    b.beam([a[0],13.05,-21.88],a,.113,steel)
-  }
-  title(b,p,'Utrecht Centraal',4,11.041,-20.36,25.98,2.917)
-  clock(b,24.26,10.801,-20.512,2.146,p)
-  // A patch of circular skylights over the cycle park.
+  utrechtHall(hall(st,b,glass,p))
+  bicycleHall(b,p,-51.937,st.ground,-28.475)
+  // Circular roof lights mark the entrance above the cycle racks.
   for(let j=-2;j<=2;j++)for(let k=-1;k<=1;k++){
     const x=-52+j*6.63,z=-28.57+k*5.431
-    b.cylinder(x,9.066,z,3.15,.648,white,3.155,10)
-    b.orb(x,9.384,z,2.49,.796,2.17,0x7fadb9,8,4,.145)
-    if(k!==0)b.cylinder(x,8.021,z,.142,1.944,aluminium,.133,7)
+    b.cylinder(x,st.ground+9.066,z,3.15,.648,white,3.155,10)
+    b.orb(x,st.ground+9.384,z,2.49,.796,2.17,0x7fadb9,8,4,.145)
+    if(k!==0)b.cylinder(x,st.ground+8.021,z,.142,1.944,aluminium,.133,7)
   }
 }
 function hague(st:Station,b:Batch,glass:Batch,p:Props){
@@ -261,20 +157,6 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
   clock(b,18.549,top-2.25,21.069,2.004,p)
   // Suspended tramway and concourse across the terminus.
   b.box(-42.978,st.y+7.677,-1.98,9.856,.762,45.83,0x818c8f)
-  for(const s of [-1,1]){
-    b.box(-42.978+s*4.611,st.y+8.67,-1.984,.207,1.161,45.829,white)
-    b.box(-42.978+s*4.673,st.y+9.295,-1.984,.209,.203,45.826,red)
-  }
-  const tram=new Batch()
-  for(let j=-1;j<=1;j++){
-    const x=j*7.739
-    tram.box(x,1.792,0,7.39,3.097,2.748,white)
-    tram.box(x,2.228,0,7.454,1.518,2.831,0x213f4f,.263)
-    tram.box(x,.921,0,7.456,.772,2.838,red)
-    tram.box(x,.338,0,6.636,.594,2.491,steel)
-    tram.box(x,3.462,0,6.586,.371,2.473,0xbfcac4)
-    for(let i=-2;i<=2;i++)tram.box(x+i*1.48,2.24,0,.157,1.598,2.88,i===0?white:charcoal)
-  }
   for(const side of [-1,1]){
     const edge=side===1?20.95:-24.84
     const span=side===1?54:70,mid=edge+span*side*.5
@@ -296,7 +178,7 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
     }
   }
   for(const s of [-1,1])b.box(-42.968+s*.716,st.y+8.099,-9.938,.126,.097,169.78,steel)
-  p.animate('htm',()=>tram,-83.12,63.27,42.968,st.y+8.136,Math.PI/2,6.07,120.74,0,false,{at:-5.81,wait:6.2})
+  denHaag(st,b,glass,p)
 }
 function eindhoven(st:Station,b:Batch,glass:Batch,p:Props){
   const y=st.ground
@@ -343,6 +225,7 @@ function eindhoven(st:Station,b:Batch,glass:Batch,p:Props){
     b.orb(0,40.755,0,.19,.311,.194,0xff321d,7,4,-1.847)
   })
   flag(b,30.183,y+15.71,-21.627)
+  eindhovenDetails(st,b,glass,p)
 }
 
 function arnhem(st:Station,b:Batch,glass:Batch,p:Props){

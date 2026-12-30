@@ -59,7 +59,7 @@ export function gulls(p:Props,a:number,z:number,bearing:number){
     const w0=wing(-1),w1=wing(1)
     p.root.add(m)
     p.updates.push(sim=>{
-      const t=sim.elapsed/3,ph=i*1.79+t*(.115+.018*i),x=a+Math.cos(ph)*(30+6*i),d=z+Math.sin(ph)*(30+6*i)
+      const t=sim.sceneTime/3,ph=i*1.79+t*(.115+.018*i),x=a+Math.cos(ph)*(30+6*i),d=z+Math.sin(ph)*(30+6*i)
       const roll=.43*Math.sin(t*5.71+i*2)*smooth(-.5,.4,Math.sin(t*1.225+1.27*i))
       m.position.set(Math.cos(bearing)*x-Math.sin(bearing)*d,13.41+i*2.18+Math.cos(ph*4)*1.43,Math.sin(bearing)*x+Math.cos(bearing)*d)
       m.rotation.order='YXZ'
@@ -223,7 +223,7 @@ function beach(b:Batch,p:Props,a:number){
   }
   b.box(26,.036,24.41,137,.193,7.24,0x797772)
   for(let j=-6;j<=12;j++)b.slab(7.055*j,.168,24.41,4.27,.179,white)
-  p.traffic(-43,94,24.41,.165,0,4)
+  p.plaza(-42.5,94.5,24.41,.165,4)
   p.cycle(-46,91,17.246,.157,0,5)
   // A brick water tower with observation gallery, just inland.
   b.at(4,0,-46.41,0,()=>{
@@ -287,7 +287,7 @@ export function beacon(b:Batch,p:Props,x:number,y:number,z:number,scale=1){
   p.updates.push(sim=>{
     mat.uniforms.power.value=(1-sim.weather.day)*.189+sim.weather.fog*.189
     beam.visible=mat.uniforms.power.value>.006
-    beam.rotation.y=sim.elapsed*.216
+    beam.rotation.y=sim.sceneTime*.216
   })
 }
 function ferry(hull:number){
@@ -387,9 +387,16 @@ function jetty(b:Batch,p:Props,st:Station,a:number,dist:number){
         if(busy)house(p,r.int(0,15),...b.transform(x,0,z+side*26.78),a+(side>0?Math.PI:0),1.169,false,j%3===0)
       }
       const road=side*(tall?37.189:27.227)
-      b.slab(-36,.132,road,158,6.336,0x72787a)
-      for(let j=0;j<24;j++)b.slab(-112+j*6.741,.162,road,3.717,.135,white)
-      p.traffic(-113,42.88,road,.156,a,5)
+      const reach=st.code==='HLGH'?80:115
+      b.slab((43-reach)*.5,.132,road,43+reach,6.336,0x545c5e)
+      for(let u=-reach+3;u<42;u+=6.741)b.slab(u,.162,road,3.717,.135,white)
+      const through=p.connects?.(a?reach:-reach,a?-road:road,0)
+      if(!through){
+        b.cylinder(-reach,.056,road,3.27,.151,0x545c5e,3.27,12)
+        for(const k of [-1,0,1])b.box(-reach-2.93+k*k*.72,.518,road+k*1.87,.19,.882,.19,0x324351)
+      }
+      if(a)p.plaza(-43,reach,-road,.156,5)
+      else p.plaza(-115,43,road,.156,5)
     }
   })
   // A double-ended passenger ferry retains its heading while reversing.
@@ -403,7 +410,7 @@ function jetty(b:Batch,p:Props,st:Station,a:number,dist:number){
   const wake=spray.mesh(undefined,false,false)
   p.root.add(boat,wake)
   p.updates.push(sim=>{
-    const t=mod(sim.elapsed+13,315)
+    const t=mod(sim.sceneTime+13,315)
     const k=smooth(55,152,t)*(1-smooth(188,298,t)),sgn=t>168?-1:1
     const x=dist+40.859+k*298
     const z=9.012+smooth(0,.531,k)*29.356

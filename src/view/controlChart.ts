@@ -1,12 +1,13 @@
 import {clock} from '../core/math.ts'
-import {layout,trackTitle,trackParts} from '../core/platforms.ts'
+import {layout,trackTitle,trackParts,deckRoads,boardRoads,splitHall,sharedYard} from '../core/platforms.ts'
 import {working} from '../core/working.ts'
-import {lane,loop,type Station} from '../core/network.ts'
+import {lane,loop,type Link,type Station} from '../core/network.ts'
 import {incidents,type Train,type Simulation} from '../core/sim.ts'
 import type {Entry} from '../core/almanac.ts'
+import {livery} from '../core/identity.ts'
 
 export type Movement={
-  key:string,train?:Train,entry?:Entry,index?:number,track:string,face:string,
+  key:string,train?:Train,entry?:Entry,index?:number,node?:number,track:string,face:string,
   before?:Station,after?:Station,source:string,dest:string,route:string,
   time:number,arr:number,dep:number,number:string,state:string,phase:number,inferred?:boolean,fixed?:boolean
 }
@@ -31,7 +32,10 @@ const draw=(h:number,title:string,s:string)=>`<svg xmlns="http://www.w3.org/2000
 // is many junctions away. Match the occurrence, not merely the station.
 function approach({sim,st,chosen:m}:Plan){
   if(!m)return []
-  if(m.train)return [m.before,m.after].map(v=>st.edges.find(e=>e.other(st)===v))
+  if(m.train&&m.node!=null){
+    const t=m.train,i=m.node
+    return t.dir===1?[t.line.links[i-1],t.line.links[i]]:[t.line.links[i],t.line.links[i-1]]
+  }
   if(!m.entry||m.index===undefined)return []
   const line=working(sim.net,sim.trains,m.entry).line
   let index=-1
@@ -42,26 +46,125 @@ function approach({sim,st,chosen:m}:Plan){
   return []
 }
 
+type Bank={name:string,role:string,tracks:string[],links:Link[],local:boolean}
+export function banks(st:Station):Bank[]{
+  if(!splitHall(st))return [{name:'',role:'',tracks:layout(st).roads,links:st.approaches,local:false}]
+  const edges=st.approaches.flatMap(e=>e.variants?[...e.variants.values()]:[e])
+  const bank=(floor:Station,name:string,role:string,local=false)=>{
+    const berlin=st.code==='DBHBF'
+    const tracks=deckRoads(floor,berlin?local:undefined)
+    const links=edges.filter(e=>{
+      if(sharedYard(st))return e.floor(st).below===floor.below
+      if(e.floor(st)!==floor)return false
+      if(!local)return true
+      return (floor.below?['DBWED']:['DBBEV','DBFRI']).includes(e.other(st).code)
+    })
+    return {name,role,tracks,links,local}
+  }
+  if(st.code==='BFN')return [
+    bank(st,'+1   高架层','南侧进出 · 尽端'),
+    bank(st.wing!,'−1   地下一层','南侧进出 · 尽端'),
+    bank(st.lower!,'−2   地下二层','南北贯通 · 高速与城际')]
+  if(st.code==='ASS')return [
+    bank(st,'±0   站厅下方','哈勒姆 · 赞丹方向'),
+    bank(st.wing!,'+1   Hemboog','赞丹 ↔ 史基浦'),
+    bank(st.lower!,'+1   Westtak','中央站 ↔ 史基浦')]
+  if(st.code==='ASDM')return [
+    bank(st.wing!,'+1   东侧','Weesp 方向'),
+    bank(st,'+1   西侧','Amsterdam Amstel 方向')]
+  if(st.code==='DAK')return [
+    bank(st.wing!,'东侧站场','Neumünster · Lübeck 方向'),
+    bank(st,'西侧站场','Hassee 方向 · 分段停车')]
+  if(st.code==='DHHB')return [
+    bank(st,'长途及区域','北海 · 波罗的海 · 南向干线'),
+    bank(st.lower!,'S-Bahn','市郊铁路专用')]
+  if(st.code==='DMMDN')return [
+    bank(st.lower!,'Stammstrecke','主干线 · 经 Hackerbrücke'),
+    bank(st,'南线','S7 · BRB · 经 Heimeranplatz')]
+  if(st.code==='DMP')return [
+    bank(st,'长途及区域','东西向干线 · S20 支线'),
+    bank(st.lower!,'Stammstrecke','市郊干线')]
+  if(st.code==='ASD')return [bank(st,'+1   高架站场','市区侧 · IJ 水岸侧')]
+  if(st.code==='UT')return [bank(st,'+1   高架站场','三组进路 · 城际与通勤分流')]
+  if(st.code==='RTD')return [bank(st,'+1   高架站场','北线 · 高速线 · 西线')]
+  if(st.code==='DTS'||st.code==='DFF'||st.code==='DMH')return [
+    bank(st,'±0   地面站场',st.code==='DMH'?'Starnberg · 主厅 · Holzkirchen':'三组尽端股道 · 共用横厅'),
+    bank(st.lower!,'−1   S-Bahn','市郊隧道 · 贯通')]
+  return [bank(st,'+2   Stadtbahn','东西向 · 长途与区域'),
+    bank(st,'+2   S-Bahn','东西向 · 市郊专线',true),
+    bank(st.lower!,'−2   Tief','南北向 · 长途与区域'),
+    bank(st.lower!,'−2   S15','Wedding 方向 · 尽端专线',true)]
+}
+function approachName(st:Station,e:Link,links:Link[]){
+  const f=e.floor(st)
+  if(!sharedYard(st)||f.below){
+    if(!links.some(q=>q!==e&&q.other(st)===e.other(st)))return ''
+    return ' · '+(e.floor(e.other(st)).annex?'侧线':'正线')
+  }
+  if(st.code==='ASD')return f===st?' · IJ':' · 市区'
+  if(st.code==='RTD')return f===st?' · 北线':f===st.lower?' · 高速':' · 西线'
+  if(st.code==='UT')return f===st?' · 城际':f===st.lower?' · 联络':' · 通勤'
+  return f===st?' · 主厅':f===st.wing?' · 侧翼':' · 外翼'
+}
 function rails(p:Plan){
-  const {st,sim,live,chosen}=p,{roads:tracks,groups}=layout(st)
-  const sides=[-1,1].map(n=>st.edges.filter(e=>e.port(st)===n))
-  const spacing=tracks.length<=7?51:tracks.length<=12?37:tracks.length<=17?29:26
-  const height=Math.max(318,...sides.map(l=>l.length*64+64),tracks.length*spacing+64)
+  const picked=approach(p)
+  let h=0,svg=''
+  for(const bank of banks(p.st)){
+    const {height,content}=drawBank(p,bank,picked)
+    const head=bank.name?23:0
+    if(head){
+      const selected=!!p.chosen?.track&&bank.tracks.includes(p.chosen.track)
+      const orders=p.live&&!bank.local?bank.links.filter(e=>p.sim.switchFor(p.st,e)?.link===e):[]
+      const status=orders.length>1?orders.length+' 处锁定　':orders.length?'已锁向 '+orders[0].other(p.st).code+'　':''
+      const tint=selected?yellow:bank.local?green:cyan
+      const first=Number(bank.tracks[0])
+      const continuous=bank.tracks.every((t,i)=>+t===i+first)
+      const count=bank.tracks.length+' 条客运股道'
+      const label=continuous?bank.tracks[0]+(bank.tracks.length>1?'–'+bank.tracks.at(-1):'')+' 道':
+        bank.tracks.length<=6?bank.tracks.join(' · ')+' 道':count
+      const compact=(orders.length?orders.length+' 处锁定　':'')+
+        (continuous||bank.tracks.length<=2?label:bank.tracks.length+' 条股道')
+      svg+=box(3,h,894,head-1,'#1e3858',5)+'<g data-bank-title="'+bank.tracks[0]+'" data-short="'+compact+'" data-wide="'+status+label+'">'+box(4,h+2,4,head-5,tint,2)+
+        lbl(18,h+11,bank.name,tint,13,'start')+lbl(172,h+11,bank.role,'#d3e5f7',12,'start')+
+        lbl(880,h+11,status+label,tint,12,'end')+'</g>'
+    }
+    h+=head
+    svg+='<g data-bank="'+bank.tracks[0]+'" transform="translate(0 '+h+')">'+content+'</g>'
+    h+=height
+  }
+  return draw(h,'站场拓扑示意图',svg)
+}
+function drawBank(p:Plan,bank:Bank,route:(Link|undefined)[]){
+  const {st,sim,live,chosen}=p,{groups}=layout(st)
+  const tracks=bank.tracks,layered=!!bank.name
+  const local=/^S\d*$/.test(chosen?.train?.line.category||chosen?.entry?.kind||'')
+  // Fan each independent approach into its own part of the ladder.
+  // Retain the shared crossover so a booked face can be reached across
+  // the hall, and highlight the actual path to it when a train is selected.
+  const centres=new Map<Station,number>()
+  if(layered&&sharedYard(st))for(const group of st.groups){
+    if(group.below)continue
+    const indices=boardRoads(group).map(k=>tracks.indexOf(k)).filter(i=>i>=0)
+    if(indices.length)centres.set(group,indices.reduce((a,b)=>a+b,0)/indices.length)
+  }
+  const sides=[-1,1].map(n=>bank.links.filter(e=>e.port(st)===n)
+    .sort((a,b)=>(centres.get(a.floor(st))??0)-(centres.get(b.floor(st))??0)))
+  const spacing=layered?27:tracks.length<=7?51:tracks.length<=12?37:tracks.length<=17?29:26
+  const height=layered?Math.max(...sides.map(l=>l.length*59+8),tracks.length*spacing+8):
+    Math.max(318,...sides.map(l=>l.length*64+64),tracks.length*spacing+64)
   const center=height/2
   const y=(i:number)=>center+spacing*(i-(tracks.length-1)/2)
-  const picked=approach(p)
+  const picked=route.map(e=>st.code==='DBHBF'&&bank.local!==local?undefined:layered?e:e?.main)
   const selected=chosen?.track
-  const selectedY=selected?y(tracks.indexOf(selected)):-1
-  const locked=live?sim.switches.get(st)?.link:undefined
+  const selectedY=selected&&tracks.includes(selected)?y(tracks.indexOf(selected)):-1
   let rail='',highlight='',signals='',labels=''
-  let row=0
   for(const group of groups){
-    if(group.length===2&&tracks.indexOf(group[0])===row&&tracks.indexOf(group[1])===row+1){
+    const row=Math.min(...group.map(k=>tracks.indexOf(k)))
+    if(group.length===2&&row>=0&&Math.abs(tracks.indexOf(group[1])-tracks.indexOf(group[0]))===1){
       const yy=y(row)+spacing/2
       rail+=box(297,yy-3.6,306,7.2,'#425c78',3)
       rail+=line('305 '+yy+'h290','#7490a8',1)
     }
-    row+=group.length
   }
   for(const [j,list] of sides.entries()){
     const sign=j?1:-1,edge=(n:number)=>450+n*sign
@@ -83,15 +186,16 @@ function rails(p:Plan){
         if(yy===selectedY&&picked.some(e=>e&&list.includes(e)))highlight+=line(d,yellow,3)
       }
       list.forEach((e,i)=>{
-        const yy=center+(i-(list.length-1)/2)*Math.min(73,(height-64)/list.length)
-        const lamp=live?['#ff896f',yellow,green][sim.signal(e,st)]:grey
-        const tip=edge(314),outer=edge(378),a=locked===e
+        const yy=center+(i-(list.length-1)/2)*Math.min(73,(height-(layered?8:64))/list.length)-(layered?5:0)
+        const lamp=live?['#ff896f',yellow,green][sim.signal(e,st,0,bank.local&&e.mixedPower?loop:lane,bank.local)]:grey
+        const tip=edge(314),outer=edge(378),a=live&&!bank.local&&sim.switchFor(st,e)?.link===e
         const road=picked.includes(e),tint=e.closed?'#d8665a':road?yellow:a?green:'#799bb8'
-        const path=stem+' '+center+'L'+edge(290)+' '+yy+'H'+tip
+        const anchor=centres.get(e.floor(st)),node=anchor===undefined?center:y(anchor)
+        const path=stem+' '+node+'L'+edge(290)+' '+yy+'H'+tip
         rail+=line(path,tint,road||a?3:2)
         if(road&&selectedY>=0){
           const v=selectedY+Math.max(-32,Math.min(32,(center-selectedY)*.24))
-          highlight+=line(stem+' '+v+'V'+center,tint,3)
+          highlight+=line(stem+' '+v+'V'+node,tint,3)
         }
         const name=e.other(st).name,code=e.other(st).code
         const restriction=live&&sim.faultFor.get(e)
@@ -103,9 +207,10 @@ function rails(p:Plan){
             for(let b=0;b<e.blocks;b++){
               const offset=dir?e.blocks-1-b:b
               const x=outer-62+step*(sign>0?offset:e.blocks-1-offset)
-              for(const [idx,track] of (e.quad?[lane,loop]:[lane]).entries()){
+              const visible=st.code==='DBHBF'&&e.mixedPower?[bank.local?loop:lane]:e.quad?[lane,loop]:[lane]
+              for(const [idx,track] of visible.entries()){
                 const tr=sim.blocks.get(e.blockKey(from,b,track))
-                const used=tr&&tr.from===from
+                const used=tr&&tr.from===from&&(st.code!=='DBHBF'||bank.local===/^S\d*$/.test(tr.line.category))
                 if(used)owners.add(tr.number)
                 const c=used?(tr===chosen?.train?yellow:dir?green:cyan):restriction?'#9d524a':'#3c5876'
                 strips+=box(x,yy+20+dir*6+idx*2.5,Math.max(.4,step-1.5),e.quad?2:4,c,1)
@@ -114,12 +219,14 @@ function rails(p:Plan){
           }
           status+=' · '+e.blocks+' 个闭塞分区'+(owners.size?' · '+[...owners].join(' / '):'')
         }
-        const tiptext=(live?'点选锁定出站方向 · ':'转到 ')+name+'　'+status
+        const canLock=live&&!bank.local
+        const tiptext=(canLock?a?'点选解锁 · ':'点选锁定出站方向 · ':'转到 ')+name+'　'+status
+        const suffix=approachName(st,e,list)
         const text=box(outer-63,yy-18,126,36,a?green:restriction?'#773f42':road?'#455372':'#233e60',7)+
-          lbl(outer,yy-7,code+(a?' · 锁定':''),a?navy:road?yellow:'#eef5fa',12.5)+
+          lbl(outer,yy-7,code+suffix+(a?' · 锁定':''),a?navy:road?yellow:'#eef5fa',12.5)+
           lbl(outer,yy+7,restriction?incidents[restriction.type][0]:crop(name,18),a?navy:'#e0ecf8',11)+
           pin(edge(300),yy-8,e.closed?'#e6766c':lamp,5.5)+strips
-        signals+=e.closed?text:tap((live?'switch-'+e.id:'st-'+code),tiptext,text)
+        signals+=e.closed?text:tap((canLock?'switch-'+e.id:'st-'+code),tiptext,text)
       })
     }else{
       for(let i=0;i<tracks.length;i++){
@@ -151,13 +258,15 @@ function rails(p:Plan){
       const when=alt?alt.number:stamp(t.time)
       const sector=t.face&&t.face!==k&&byTrack(t,k)?' · '+(t.face.split(' ')[1]||t.face):''
       const status=t.fixed?'据站图':t.inferred?'推演':!t.track&&t.face?'候选':focus?t.state:live?'接近':'下一班'
+      const brand=livery((t.train||t.entry)!)
       const card=box(342,yy-11.5,239,23,bg,5)+
-        lbl(353,yy,crop(t.number+sector,16),fg,12.5,'start')+
+        box(345,yy-9.5,112,19,brand.bg,4)+lbl(359,yy,brand.mark,brand.fg,brand.mark.length>2?8:11)+
+        lbl(374,yy,crop(t.number+sector,13),brand.fg,11.8,'start')+
         lbl(491,yy,when,fg,12)+lbl(571,yy,status,fg,12,'end')
       labels+=tap('pick-'+t.key,hint(t),card)
     }else labels+=tap('track-'+k,s+' 道',box(386,yy-10,140,20,navy)+lbl(456,yy,dormant?'未列图定停靠':'空闲',dormant?'#8097ad':'#abc3d9',12))
   })
-  return draw(height,'站场拓扑示意图',rail+highlight+signals+labels)
+  return {height,content:rail+highlight+signals+labels}
 }
 
 // Scroll the data under the row and column headings when the viewer

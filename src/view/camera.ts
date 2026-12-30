@@ -3,8 +3,10 @@ import { clamp, lerpAngle, mix, smooth, terrain, type XZ } from '../core/math.ts
 import { Station } from '../core/network.ts'
 import { Train } from '../core/sim.ts'
 import { landings } from '../world/geography.ts'
-import {benelux} from '../data/region.ts'
+import {benelux,germany} from '../data/region.ts'
 import { DETAIL_LAYER } from '../world/kit.ts'
+import {sightline,platformLength,platformSide,type Focus} from '../core/fixtures.ts'
+import {floors,sectionLens,type Section} from './sections.ts'
 export type ViewMode='free'|'follow'|'seat'|'cab'
 export type Lens={x:number,z:number,y:number,dist:number,yaw:number,pitch:number}
 
@@ -17,7 +19,8 @@ export class CameraRig {
   height=1
   train:Train
   station:Station|null
-  platform?:{st:Station,lane:number,dir:number}
+  section?:Section
+  platform?:{st:Station,lane:number,dir:number,focus?:Focus}
   zoomLens=0
   featureTrain=true
   side=1
@@ -43,11 +46,16 @@ export class CameraRig {
   }
   get inside(){return this.mode==='seat'||this.mode==='cab'}
   get eyeLevel(){return this.inside||!!this.platform}
-  get windowOffset(){return this.train.stock.cars===4?21.016:this.train.stock.cars===2?8.66:15.8}
+  get windowOffset(){
+    const t=this.train
+    if(t.model==='RRX'||t.model==='ODEG'||t.stock.cars===6)return 8.65
+    if(t.model==='HSB'||t.model==='SYLT'||t.stock.cars===1)return 0
+    return t.stock.cars===4?21.016:t.stock.cars===2?8.66:15.8
+  }
   get stationInfo(){
     if(this.mode!=='free'||!this.station)return null
     if(this.featureTrain&&this.train.from===this.station&&this.train.pos<65)return null
-    return this.station
+    return this.station.main
   }
   get distance(){return this.eyeLevel||this.tunnelCam?18:this.current.dist}
   get overview(){return this.distance>3600}
@@ -63,36 +71,55 @@ export class CameraRig {
   resize(w:number,h:number) {
     this.width=w;this.height=h
     this.camera.aspect=w/h
-    if(this.dest.dist>72000)this.dest.dist=this.countryDistance()
+    if(this.section)this.dest=sectionLens(this.section.st,this.section.q,this)
+    if(this.dest.dist>(germany?232000:72000))this.dest.dist=this.countryDistance()
     this.camera.updateProjectionMatrix()
   }
-  countryDistance(){return benelux?Math.max(149800,134000/this.camera.aspect):Math.max(100900,96000/this.camera.aspect)}
+  countryDistance(){return germany?Math.max(301000,311000/this.camera.aspect):benelux?Math.max(149800,134000/this.camera.aspect):Math.max(100900,96000/this.camera.aspect)}
   toMap(snap=false) {
+    this.section=undefined
     this.platform=undefined
     this.mode='free';this.station=null
     this.auto=false
-    this.dest=benelux?{x:-5100,y:0,z:18800,dist:this.countryDistance(),yaw:-.074,pitch:1.122}:
+    this.dest=germany?{x:46400,y:0,z:28500,dist:this.countryDistance(),yaw:-.032,pitch:1.155}:benelux?{x:-5100,y:0,z:18800,dist:this.countryDistance(),yaw:-.074,pitch:1.122}:
       {x:-1100,y:0,z:3650,dist:this.countryDistance(),yaw:-.177,pitch:1.074}
     if(snap)this.snap()
   }
   toStation(st:Station,snap=false,hero=false){
+    this.section=undefined
+    st=st.main
     this.platform=undefined
     const angle=Math.atan2(st.axis.z,st.axis.x)
     this.mode='free';this.station=st;this.auto=false
     this.featureTrain=hero
     const o=st.local(hero?8:2,hero?2:-3)
-    this.dest={...o,y:st.tunnel?-1:Math.max(0,st.y)+4,dist:(hero?151:st.rank>=2?206:159)*Math.max(1,1.18/this.camera.aspect),yaw:.63-angle,pitch:hero?.419:st.tunnel?.79:.56}
+    this.dest={...o,y:st.tunnel?st.ground-1:Math.max(0,st.y)+4,dist:(hero?151:st.rank>=2?206:159)*Math.max(1,1.18/this.camera.aspect),yaw:.63-angle,pitch:hero?.419:st.tunnel?.79:.56}
     if(st.code==='SHL')this.dest={...st.local(-6,-31),y:1.8,dist:248*Math.max(1,1.19/this.camera.aspect),yaw:.48-angle,pitch:.591}
     if(st.code==='GN')this.dest={...st.local(-12,-17),y:10,dist:226*Math.max(1,1.19/this.camera.aspect),yaw:.572-angle,pitch:.462}
     if(st.code==='UTM')this.dest={...st.local(-5,-22),y:4,dist:143*Math.max(1,1.1/this.camera.aspect),yaw:-.78-angle,pitch:.561}
     const visit=(u:number,v:number,height:number,dist:number,yaw:number,pitch:number)=>this.dest={...st.local(u,v),y:st.ground+height,dist:dist*Math.max(1,1.18/this.camera.aspect),yaw:yaw-angle,pitch}
-    if(st.code==='UT')visit(-2,-9,19,205,.597,.381)
+    if(st.code==='DBHBF')visit(0,-4,24,hero?214:246,hero?.55:.32,hero?.319:.337)
+    if(st.code==='DFF')visit(9,32,24,302,.89,.34)
+    if(st.code==='DAK'&&st.wing)visit(5,15,9,213,1.17,.53)
+    if(st.code==='ASD'&&st.wing&&!hero)visit(-3,st.wing.annex*.5+3,9.6,246,.58,.512)
+    if(st.code==='ASDM'&&st.wing)visit(10,-15.9,7.8,175,.772,.419)
+    if(st.code==='ASS'&&st.lower)visit(-13,-4,10.6,214,2.136,.523)
+    if(st.code==='DFFLF')visit(3,-15,12,242,.651,.441)
+    if(['DBFBB','DMFHM','DFFLU','DKFKB','DAAI','DTFL'].includes(st.code))visit(0,-39,6,242,.516,.588)
+    if(st.code==='DMMP')visit(-4,-25,9,208,.451,.513)
+    if(st.code==='DMH')visit(5,20,7,227,.921,.493)
+    if(st.code==='DLL')visit(-8,0,8,202,-1.088,.405)
+    if(st.code==='DTS')visit(-7,39,7,286,-1.132,.42)
+    if(st.code==='DKK')visit(-78,-6,12,309,-.741,.386)
+    if(st.code==='DKKDT')visit(75,5,11,268,1.02,.394)
+    if(st.code==='DHHB')visit(0,0,9.71,211,.695,.397)
+    if(st.code==='UT')visit(-2,st.wing?32:-9,19,st.wing?262:205,.597,.381)
     if(st.code==='GVC')visit(-2,-12,19,232,-.496,.42)
     if(st.code==='LEDN')visit(-6,-14,10,203,.802,.398)
     if(st.code==='EHV')visit(1,-11,11,209,.399,.423)
     if(st.code==='AH')visit(-3,4,7,176,.712,.375)
     if(st.code==='AMF')visit(-6,7,9,201,-.549,.545)
-    if(st.code==='RTD')visit(-4,-9,11,236,.574,.509)
+    if(st.code==='RTD')visit(-4,st.wing?29:-9,11,st.wing?272:236,.574,.509)
     if(st.code==='BFN')visit(2,-8,9,188,.508,.379)
     if(st.code==='BFL')visit(0,-4,9,186,-.89,.356)
     if(st.code==='BFGSP')visit(-4,-6,8,182,.596,.42)
@@ -122,7 +149,20 @@ export class CameraRig {
       const a=landings[st.code][1]
       this.dest={...st.local(Math.cos(a)*38,Math.sin(a)*38),y:3,dist:263*Math.max(1,1.04/this.camera.aspect),yaw:-1.004-angle-a,pitch:.474}
     }
+    // Keep the detailed hall and the section button in range when
+    // portrait framing would move the camera too far back.
+    if(floors(st))this.dest.dist=Math.min(560,this.dest.dist)
     if(snap)this.snap()
+  }
+  showLevel(st:Station,index:number){
+    const q=floors(st)?.[index]
+    if(!q)return
+    const far=this.eyeLevel||this.station!==st||this.distance>480
+    this.mode='free';this.station=st.main;this.platform=undefined
+    this.auto=this.featureTrain=false
+    this.section={st:st.main,index,q}
+    this.dest=sectionLens(st.main,q,this)
+    if(far)this.snap()
   }
   lookAt(p:XZ,range?:number){
     this.free()
@@ -134,6 +174,7 @@ export class CameraRig {
     this.focusTravel=0
   }
   free(){
+    if(this.section){this.toStation(this.section.st);return}
     if(this.platform){this.toStation(this.platform.st,true);return}
     if(this.inside){
       const p=this.train.pose()
@@ -145,11 +186,19 @@ export class CameraRig {
   private chaseAngle(t:Train){
     const st=t.pos<t.remaining?t.from:t.target
     const k=1-smooth(53,201,Math.min(t.pos,t.remaining))
-    const p=st.tunnel?.875:landings[st.code]?.762:st.urban?.631:st.lanes.length===4?.612:.51
-    return mix(.335,p,k)
+    const p=st.code==='EHV'?1.002:st.tunnel?.875:landings[st.code]?.762:st.urban?.631:st.lanes.length===4?.612:.51
+    let pitch=mix(.335,p,k)
+    // Lift the normal chase over the near retaining wall before the
+    // tunnel cut, and stay high until the train has climbed out again.
+    if(t.link.tunnels.length&&!st.tunnel){
+      const q=t.pose(),depth=terrain(q.x,q.z)-q.y
+      pitch=Math.max(pitch,t.link.code==='BREG–DAH'?.51:0,Math.atan2(depth+1.55,4.35))
+    }
+    return pitch
   }
   view(m:ViewMode,train=this.train,snap=false) {
     if(m==='free'){this.free();return}
+    this.section=undefined
     const wasInside=this.eyeLevel
     this.platform=undefined
     this.mode=m;this.train=train;this.station=null
@@ -164,19 +213,26 @@ export class CameraRig {
     }
     this.smoothFollow=true
   }
-  stand(st:Station,lane:number,dir:number){
-    this.mode='free';this.auto=false;this.station=st;this.featureTrain=false
-    this.platform={st,lane,dir}
+  stand(st:Station,lane:number,dir:number,focus?:Focus){
+    if(st.passOnly)st=st.main.lower!
+    this.section=undefined
+    this.mode='free';this.auto=false;this.station=st.main;this.featureTrain=false
+    this.platform={st,lane,dir,focus}
     this.face=this.aimFace=0;this.tilt=this.aimTilt=0;this.zoomLens=0
   }
   pan(dx:number,dy:number) {
     if(this.eyeLevel){this.orbit(dx,dy);return}
-    this.free()
+    if(!this.section)this.free()
     const d=this.dest,k=this.current.dist*.67/this.height, c=Math.cos(d.yaw),s=Math.sin(d.yaw)
     const v=dy/Math.max(.37,Math.sin(d.pitch))
-    d.x=clamp(d.x-k*(dx*c+v*s),benelux?-43300:-31500,31500)
-    d.z=clamp(d.z-k*(v*c-dx*s),-36000,benelux?63800:36000)
-    d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(3,d.dist*.001)
+    d.x=clamp(d.x-k*(dx*c+v*s),benelux?-43300:-31500,germany?137000:31500)
+    d.z=clamp(d.z-k*(v*c-dx*s),germany?-69800:-36000,germany?111500:benelux?63800:36000)
+    if(this.section)this.centreSlice()
+    else d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(3,d.dist*.001)
+  }
+  private centreSlice(){
+    const {st,q}=this.section!,{u,v}=st.coords(this.dest.x,this.dest.z),z=q.z||0
+    Object.assign(this.dest,st.local(clamp(u,-q.length,q.length),clamp(v-z,-q.width,q.width)+z))
   }
   orbit(dx:number,dy:number) {
     if(this.platform){
@@ -197,19 +253,20 @@ export class CameraRig {
     if(this.platform){this.zoomLens=clamp(this.zoomLens+amount*29,-39,13);return}
     if(this.inside)return
     const d=this.dest, prev=d.dist
-    d.dist=clamp(d.dist*Math.exp(amount),10,this.countryDistance()*1.15)
+    d.dist=clamp(d.dist*Math.exp(amount),10,this.section?530:this.countryDistance()*1.34)
     if(ndc && this.mode==='free'){
       const hit=this.ground(ndc)
       if(hit){
         const factor=clamp((1-d.dist/prev)*.9,-.5,.8)
-        d.x=clamp(d.x+(hit.x-d.x)*factor,benelux?-43300:-31000,31000)
-        d.z=clamp(d.z+(hit.z-d.z)*factor,-36000,benelux?63800:36000)
-        if(Math.abs(amount)>.1 && d.dist>300)this.station=null
+        d.x=clamp(d.x+(hit.x-d.x)*factor,benelux?-43300:-31000,germany?137000:31000)
+        d.z=clamp(d.z+(hit.z-d.z)*factor,germany?-69800:-36000,germany?111500:benelux?63800:36000)
+        if(!this.section&&Math.abs(amount)>.1&&d.dist>300)this.station=null
       }
     }
     if(this.mode==='follow'&&d.dist>440)this.free()
     d.pitch=clamp(d.pitch+Math.log(d.dist/prev)*.107,.15,1.29)
-    if(this.mode==='free')d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(d.dist*.001,5)
+    if(this.section)this.centreSlice()
+    else if(this.mode==='free')d.y=terrain(d.x,d.z)*(1-smooth(2500,9000,d.dist))+Math.min(d.dist*.001,5)
   }
   ground(ndc:{x:number,y:number}){
     const o=this.camera.position
@@ -218,20 +275,33 @@ export class CameraRig {
     return v.multiplyScalar((this.current.y-o.y)/v.y).add(o)
   }
   update(dt:number,motion:number) {
+    if(this.section&&(this.station!==this.section.st||this.mode!=='free'))this.section=undefined
     const c=this.camera,a=this.current,d=this.dest,t=this.train
     const portrait=Math.max(0,1-c.aspect)
     this.tunnelCam=false
     if(this.platform){
-      const {st,lane,dir}=this.platform
-      const along=st.lanes.length===4?38.611+portrait*4.86:32.81+portrait*3.5
-      const p=st.local(along*dir,lane+Math.sign(lane)*2.952)
+      const {st,lane,dir,focus}=this.platform
       this.face=mix(this.face,this.aimFace,1-Math.exp(-11*dt))
       this.tilt=mix(this.tilt,this.aimTilt,1-Math.exp(-11*dt))
-      const ang=Math.atan2(st.axis.z,st.axis.x)+(dir>0?Math.PI:0)+dir*Math.sign(lane)*(.233+portrait*.277)+this.face
-      c.position.set(p.x,st.y+2.684,p.z)
+      const along=Math.min(platformLength(st)*.5-2.53,st.streetStop?24.55+portrait*2.14:st.lanes.length===4?38.611+portrait*4.86:32.81+portrait*3.5)
+      const side=platformSide(st,lane)
+      const sight=focus?sightline(st,lane,dir,focus):null
+      const p=sight?.eye||st.local(along*dir,lane+side*2.952)
+      let ang=Math.atan2(st.axis.z,st.axis.x)+(dir>0?Math.PI:0)+dir*side*(.112+portrait*.12)
+      let tilt=st.country==='NL'?-.041:.029,fov=69+portrait*8
+      if(sight){
+        const dx=sight.target.x-p.x,dz=sight.target.z-p.z,dist=Math.hypot(dx,dz)
+        const span=clamp(c.aspect,.38,1.63)*(c.aspect<1?.851:.62)
+        const size=focus==='hall'&&st.country==='LU'?Math.max(3.82,1.76/c.aspect):sight.width/span
+        fov=360/Math.PI*Math.atan(size/(2*dist))
+        ang=Math.atan2(dz,dx)
+        tilt=Math.atan2(sight.y-sight.height,dist)
+      }
+      ang+=this.face
+      c.position.set(p.x,sight?.height??st.y+2.684,p.z)
       c.up.set(0,1,0)
-      c.lookAt(p.x+Math.cos(ang),c.position.y+Math.tan(this.tilt-.041),p.z+Math.sin(ang))
-      c.fov=69+portrait*8+this.zoomLens;c.near=.062;c.far=3200
+      c.lookAt(p.x+Math.cos(ang),c.position.y+Math.tan(clamp(this.tilt+tilt,-1.52,1.52)),p.z+Math.sin(ang))
+      c.fov=clamp(fov+this.zoomLens,16,focus==='name'?166:149);c.near=.062;c.far=3200
       a.x=p.x;a.z=p.z;a.y=c.position.y;a.yaw=-ang-Math.PI/2;a.dist=18
       c.updateProjectionMatrix();c.updateMatrixWorld()
       return
@@ -295,7 +365,7 @@ export class CameraRig {
     }
     const r=Math.cos(a.pitch)*a.dist
     const x=a.x+Math.sin(a.yaw)*r,z=a.z+Math.cos(a.yaw)*r
-    c.position.set(x,Math.max(terrain(x,z)+2,a.y+Math.sin(a.pitch)*a.dist),z)
+    c.position.set(x,Math.max(this.section?a.y+.6:terrain(x,z)+2,a.y+Math.sin(a.pitch)*a.dist),z)
     c.up.set(0,1,0)
     c.lookAt(a.x,a.y,a.z)
     c.fov=37;c.near=Math.max(.1,a.dist*mix(.013,.16,smooth(1100,16000,a.dist)))

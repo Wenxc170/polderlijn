@@ -85,10 +85,10 @@ export class TrackGarden {
   e:Link
   reg:Region
   bank:number
-  good:(p:Pose,w:number)=>boolean
+  good:(p:Pose,w:number,r?:number)=>boolean
   mountain:boolean
   flowerFields:boolean
-  constructor(e:Link,reg:Region,start:number,bank:number,ok:(p:Pose,w:number)=>boolean){
+  constructor(e:Link,reg:Region,start:number,bank:number,ok:TrackGarden['good']){
     this.r=new Rng(e.id*7133+Math.floor(start)+6689)
     this.e=e;this.reg=reg;this.bank=bank;this.good=ok
     this.mountain=['ardennes','luxe','minette','moselle','hills'].includes(reg)
@@ -122,7 +122,7 @@ export class TrackGarden {
     if(heath||this.mountain){
       for(let j=0;j<(this.mountain?4:2);j++){
         const p=this.at(s+step*r.next(),k*r.range(15.72,28.354))
-        if(!this.good(p,11.23))continue
+        if(!this.good(p,11.23,3.32))continue
         if(this.mountain&&r.chance(.842)||r.chance(.213)){
           const h=r.range(.91,2.61),w=r.range(.934,1.832)
           this.trees.put(p.x,p.y-.135,p.z,r.range(0,TAU),w,h,w,r.pick(spruceColor))
@@ -135,7 +135,7 @@ export class TrackGarden {
     for(let j=0;j<7;j++){
       const z=k*(24.42+1.183*j)
       const p=this.at(s+step/2,z)
-      if(!this.good(p,14))break
+      if(!this.good(p,14,3.36))break
       const color=colors[(Math.floor(j/2)+e.id+Math.floor(s/110))%colors.length]
       const corner=(d:number,u:number,h:number):Pt=>{
         const a=this.at(d,z+u);return [a.x,a.y+h,a.z]
@@ -152,7 +152,7 @@ export class TrackGarden {
     const height=(d:number)=>smooth(-.51,.869,Math.sin(d/62+e.id))*(this.reg==='hills'?2.1:5.416)
     if(height(s)<.026&&height(s+step)<.026)return
     const edge=(d:number)=>this.at(d,12.921*k)
-    if(!this.good(edge(s),8.7)||!this.good(edge(s+step),8.7))return
+    if(!this.good(edge(s),8.7,7.84)||!this.good(edge(s+step),8.7,7.84))return
     const point=(d:number,j:number):Pt=>{
       const h=height(d)
       const p=this.at(d,k*[9.887,10.982+.125*h,11.629+.318*h,12.788+.612*h,16.441+.752*h][j])

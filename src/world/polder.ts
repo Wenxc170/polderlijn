@@ -1,6 +1,6 @@
 import { Batch,Instances,modelMat,shade,type Pt } from './kit.ts'
 import { gabled,house } from './architecture.ts'
-import { prefab, type Props, boat } from './props.ts'
+import { bicycle, prefab, type Props, boat } from './props.ts'
 import { Rng, mod, smooth, TAU } from '../core/math.ts'
 import type { Station } from '../core/network.ts'
 
@@ -134,7 +134,7 @@ function drawbridge(b:Batch,p:Props,x:number,z:number,gap:number){
   })
   p.root.add(c,d,boatMesh,...chains)
   p.updates.push(sim=>{
-    const pos=mod(sim.elapsed*.635+97,239)-119
+    const pos=mod(sim.sceneTime*.635+97,239)-119
     const a=smooth(27,10.8,Math.abs(x-pos))*1.197
     d.rotation.x=c.rotation.x=-a
     for(const ch of chains){
@@ -156,12 +156,25 @@ export function bulbCountry(st:Station,b:Batch,glass:Batch,w:Batch,p:Props){
   b.box(0,.042,0,91,.186,32.015,0xb5ab8c)
   b.slab(mid,.193,front,length,7.36,0x6e7070)
   b.slab(mid,.182,front+5.139,length,2.23,0xb14a3c)
-  b.slab(mid,.142,-22,235,3.227,0xab6650)
+  const back=zaan?[-115,94]:[-110,117.5]
+  b.slab((back[0]+back[1])*.5,.142,-22,back[1]-back[0],3.227,0xab6650)
   for(const s of [-1,1])b.slab(mid,.216,front+3.483*s,length,.112,0xf7f4d6)
   for(let j=0;j<length/5.4;j++)b.slab(from+2+j*5.349,.224,front,2.519,.116,0xffffdf)
-  p.traffic(from,until,front,.214,0,5)
+  p.plaza(from,until,front,.214,5)
   p.cycle(from,until,front+5.101,.226,0,7)
-  p.cycle(-113,109,-22.125,.167,0,8)
+  p.cycle(back[0]+1,back[1]-1,-22.125,.167,0,8)
+  // Short local cycle routes end at a paved rack and a footpath to
+  // the greenhouses or canal, rather than at a square cut in the grass.
+  for(const x of back){
+    b.cylinder(x,.067,-22,2.12,.15,0xab6650,2.12,14)
+    b.slab(x,.147,-25.7,6.2,5.56,0xb6a982)
+    b.box(x,.48,-26.23,5.45,.086,.109,iron)
+    for(let j=-2;j<=2;j++){
+      b.box(x+j*1.266,.42,-26.23,.11,.61,.107,iron)
+      const id=(j+2)%3
+      p.place('parked-field-'+id,()=>bicycle(id,false),x+j*1.21,.162,-25.16,1.321)
+    }
+  }
   for(let j=-8;j<=8;j++){
     const x=j*11.66
     if(x>until)continue

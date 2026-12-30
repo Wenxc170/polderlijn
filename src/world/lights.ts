@@ -1,9 +1,11 @@
 import * as T from 'three'
 import { nightLight, eerie, DETAIL_LAYER, type Pt } from './kit.ts'
 import { type CameraRig } from '../view/camera.ts'
-import { type Simulation } from '../core/sim.ts'
+import { carLength, type Train, type Simulation } from '../core/sim.ts'
+import { headLamp, tailLamp } from './stockDetails.ts'
 import type { StationDistricts } from './district.ts'
 import type { RoadTraffic } from './roadside.ts'
+import {frontage} from './streetPlan.ts'
 
 const max=2048
 export class Glow {
@@ -57,13 +59,27 @@ export class Glow {
     this.radius.setX(i,size)
     this.count++
   }
+  // Same bogie chord and pitch as the rigid car instance. The track
+  // tangent at the train tip diverges from the body on a curve.
+  private mounted(t:Train,socket:Pt|undefined,tail:boolean){
+    if(!socket)return
+    const dir=tail?-1:1,s=dir*(t.half-carLength*.5)
+    const f=t.pose(s+5.75),b=t.pose(s-5.75)
+    const dx=f.x-b.x,dz=f.z-b.z,length=Math.hypot(dx,dz)||1
+    const grade=(f.y-b.y)/11.5,c=1/Math.sqrt(1+grade*grade)
+    const reach=(dir*socket[0]-socket[1]*grade)*c/length
+    const x=(f.x+b.x)*.5+reach*dx,z=(f.z+b.z)*.5+reach*dz
+    const y=(f.y+b.y)*.5+.017+(dir*socket[0]*grade+socket[1])*c
+    const side=socket[2]/length
+    for(let k=-1;k<=1;k+=2)this.put(x-k*side*dz,y,z+k*side*dx,tail?5.4:7.4,1,tail?.031:.81,tail?.014:.59)
+  }
   update(rig:CameraRig,sim:Simulation,districts:StationDistricts,pixel:number,fog:number,traffic:RoadTraffic){
     this.count=0
     this.points.visible=nightLight.value>.021&&rig.distance<873
     if(!this.points.visible)return
     this.uniforms.height.value=rig.height*pixel/(2*Math.tan(rig.camera.fov*Math.PI/360))
     this.uniforms.density.value=fog
-    this.uniforms.live.value=sim.elapsed
+    this.uniforms.live.value=sim.sceneTime
     for(const [st,tile]of districts.tiles){
       if(!tile.root.visible)continue
       const {props}=tile
@@ -71,22 +87,23 @@ export class Glow {
         const q=st.local(u,v)
         this.put(q.x,h,q.z,size,r,g,b)
       }
-      const big=st.lanes.length===4
-      for(const z of big?[-16,-7,7,16]:[-6.7,6.7]){
-        for(const x of z>10?[-19,35]:[-35,-18,18,35]){
-          shine(x,st.y+5.423,z,7.61,1,.71,.362)
+      const {front:road,rear}=frontage(st)
+      for(const layer of st.groups){
+        if(layer.below)continue
+        for(const z of layer.lanes.length===4?[-16,-7,7,16]:[-6.7,6.7]){
+          const v=z+layer.annex
+          for(const x of z>10?[-19,35]:[-35,-18,18,35])shine(x,layer.y+5.423,v,7.61,1,.71,.362)
+          if(z<10)for(let j=-17;j<23;j+=7)shine(j,layer.y+4.92,v+1.1,4.26,.7,.78,.64)
         }
-        if(z<10)for(let j=-17;j<23;j+=7)shine(j,st.y+4.92,z+1.1,4.26,.7,.78,.64)
       }
-      const road=big?28.46:19.75
       if(st.canal||st.urban)for(let x=-143.2;x<(st.canal?71:135);x+=9.8){
         if(!st.canal||Math.abs(x-47.8)>6&&Math.abs(x+50.2)>6)shine(x,st.ground+4.4,road+5.788,10.61)
-        if((Math.floor(x-2.8)%3)===0)shine(x-2.8,st.ground+4.4,big?-51.46:-31.42,8.52)
+        if((Math.floor(x-2.8)%3)===0)shine(x-2.8,st.ground+4.4,rear-5.559,8.52)
       }
       if(st.code==='ASD'){
         for(const x of [-28,12]){
-          shine(x,st.ground+18.1,-20.18,13.55,.78,.42,.11)
-          shine(x,st.ground+30.3,-28.5,3.22)
+          shine(x,st.ground+18.1,st.rearAnnex-20.18,13.55,.78,.42,.11)
+          shine(x,st.ground+30.3,st.rearAnnex-28.5,3.22)
         }
         for(let j=-50;j<34;j+=4.3)shine(j,st.y+7.16,3.17,6.33,.66,.61,.35)
       }
@@ -117,9 +134,8 @@ export class Glow {
       if(Math.abs(a.x-cx)>lim||Math.abs(a.z-cz)>lim)continue
       const p=t.pose(t.half)
       if(Math.abs(p.x-cx)>540||Math.abs(p.z-cz)>540)continue
-      for(const k of [-1,1])this.put(p.x-p.dz*k*.93,p.y+1.55,p.z+p.dx*k*.93,7.4,1,.81,.59)
-      const rear=t.pose(-t.half)
-      for(const k of [-1,1])this.put(rear.x-rear.dz*k*.93,rear.y+1.55,rear.z+rear.dx*k*.93,5.4,1,.031,.014)
+      this.mounted(t,headLamp[t.model],false)
+      this.mounted(t,tailLamp[t.model],true)
     }
     this.positions.needsUpdate=this.colors.needsUpdate=this.radius.needsUpdate=true
     this.geo.setDrawRange(0,this.count)

@@ -53,8 +53,8 @@ export function airliner(color:number,band=blue){
   b.orb(.83,4.821,0,.221,.104,.19,0xff4928,6,3,-1.36)
   return b
 }
-function tower(b:Batch,p:Props,x:number,z:number){
-  b.at(x,0,z,0,()=>{
+export function tower(b:Batch,p:Props,x:number,z:number,y=0){
+  b.at(x,y,z,0,()=>{
     b.cylinder(0,1.314,0,6.6,2.71,0xe7e7e1,5.3,12)
     b.cylinder(0,15.359,0,2.747,29.097,0xc6c5b8,2.273,14)
     b.cylinder(0,30.315,0,2.521,2.471,0x9da39a,6.377,14)
@@ -73,11 +73,11 @@ function tower(b:Batch,p:Props,x:number,z:number){
   const aerial=new Batch()
   aerial.box(0,0,0,4.68,.736,.38,0x385365)
   const m=aerial.mesh()
-  m.position.set(x-3,42.02,z);p.root.add(m)
-  p.updates.push(sim=>m.rotation.y=sim.elapsed*.32)
+  m.position.set(x-3,42.02+y,z);p.root.add(m)
+  p.updates.push(sim=>m.rotation.y=sim.sceneTime*.32)
 }
-function passengerBridge(b:Batch,x:number,z:number,side:number){
-  b.at(x,0,z,side>0?0:Math.PI,()=>{
+export function passengerBridge(b:Batch,x:number,z:number,side:number,y=0){
+  b.at(x,y,z,side>0?0:Math.PI,()=>{
     b.box(0,2.189,0,1.04,4.45,1.024,0x697377)
     b.box(0,4.431,0,3.91,3.063,16.42,0xd8dcd6)
     b.box(0,4.657,0,4.015,1.572,15.81,0x3f6576,.36)
@@ -223,7 +223,7 @@ function runway(b:Batch,p:Props,bru:boolean){
   const m=bru?airliner(0xf5f6ef,0x992740).mesh():airliner(sky).mesh()
   p.root.add(m)
   p.updates.push(sim=>{
-    const t=mod(sim.elapsed+28,144)
+    const t=mod(sim.sceneTime+28,144)
     const x=-329+.051*t*t+2.87*t
     const air=smooth(-88,114,x)
     const y=.16+(x+116)*.161*air
@@ -239,7 +239,7 @@ function runway(b:Batch,p:Props,bru:boolean){
   const inbound=airliner(chalk,bru?0x199291:0xef772e).mesh()
   p.root.add(inbound)
   p.updates.push(sim=>{
-    const t=mod(sim.elapsed+28-75,144)-42
+    const t=mod(sim.sceneTime+28-75,144)-42
     const k=.846*smooth(-40,-34,t)*(1-smooth(83,89,t))
     inbound.visible=k>0
     if(!inbound.visible)return
@@ -330,7 +330,7 @@ export function airport(b:Batch,p:Props,bru=false){
   b.box(0,.078,31.6,172,.195,23.747,0xb4b6a9)
   b.slab(bru?-6:0,.193,32.778,bru?178:232,7.103,asphalt)
   b.slab(0,.193,23.086,142,2.33,0xa75e4a)
-  p.traffic(bru?-94:-113,bru?81:113,32.778,.203,0,7)
+  p.plaza(bru?-95:-116,bru?83:116,32.778,.203,7)
   p.cycle(-70,70,23.086,.198,0,5)
   for(let j=-16;j<=16;j++){
     if(bru&&(j<-14||j>12))continue

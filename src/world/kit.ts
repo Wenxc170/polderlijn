@@ -20,7 +20,7 @@ export const nightLight={value:0}
 export const snowCover={value:0}
 export const eerie={value:0}
 export const zone={value:new T.Vector4(1e5,1e5,1,0)}
-export const deck={value:new T.Vector3(0,0,0)}
+export const deck={value:new T.Vector4(0,0,0,0)}
 export const modelMat = new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
 modelMat.shadowSide=T.DoubleSide
 modelMat.onBeforeCompile=shader=>{
@@ -36,20 +36,20 @@ modelMat.onBeforeCompile=shader=>{
         #endif
         vWp=(modelMatrix*wp).xyz;
         vUp=normalize(mat3(modelMatrix)*wn).y;`)
-  shader.fragmentShader='varying float vLamp; varying vec3 vWp; varying float vUp; uniform float daylight,nightLight,snowCover,eerie; uniform vec4 zone; uniform vec3 deck;\n'+shader.fragmentShader
+  shader.fragmentShader='varying float vLamp; varying vec3 vWp; varying float vUp; uniform float daylight,nightLight,snowCover,eerie; uniform vec4 zone,deck;\n'+shader.fragmentShader
     .replace('#include <color_fragment>',`#include <color_fragment>
       if(vLamp > -0.1 && vLamp < 0.1 && vUp>.48)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,1.),snowCover*smoothstep(.48,.92,vUp)*.91);`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       if(nightLight>.001||deck.y<-.1){
         vec2 delta=vWp.xz-zone.xy;
         vec2 p=vec2(dot(delta,zone.zw),dot(delta,vec2(-zone.w,zone.z)));
-        float l=abs(p.y);
+        float l=abs(p.y)-deck.w;
         float apron=(1.-smoothstep(37.,61.,abs(p.x)))*(1.-smoothstep(14.,21.,l));
         float fall=1.-smoothstep(4.5,11.,abs(vWp.y-deck.y));
         float shaft=abs(fract(p.x/13.)-.5)*2.;
         float spot=apron*fall*(.48+.61*pow(shaft,2.));
         float st=(1.-smoothstep(.6,7.,abs(p.y-deck.z)))*(1.-smoothstep(94.,132.,abs(p.x)))*max(0.,1.-.12*abs(vWp.y-deck.x));
-        float wall=(1.-smoothstep(2.,11.,abs(p.y+23.)))*(1.-smoothstep(38.,64.,abs(p.x)))*(1.-smoothstep(9.,33.,vWp.y-deck.x));
+        float wall=(1.-smoothstep(2.,11.,abs(p.y+23.+deck.w)))*(1.-smoothstep(38.,64.,abs(p.x)))*(1.-smoothstep(9.,33.,vWp.y-deck.x));
         vec3 local=vec3(1.,.64,.29)*(spot*1.15+st*(.15+.41*pow(shaft,2.)))+vec3(1.,.63,.35)*wall*.54;
         totalEmissiveRadiance+=diffuseColor.rgb*local*max(nightLight,step(vWp.y,-.1));
       }
@@ -176,7 +176,14 @@ export class Batch {
   }
   face(a:Pt,b:Pt,c:Pt,d:Pt|null,color:number,emit=0,fade=1){
     const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],u=c[0]-a[0],v=c[1]-a[1],w=c[2]-a[2]
-    const xx=y*w-z*v,yy=z*u-x*w,zz=x*v-y*u,k=1/(Math.sqrt(xx*xx+yy*yy+zz*zz)||1)
+    const xx=y*w-z*v,yy=z*u-x*w,zz=x*v-y*u
+    // A cycle strip tapering to a point can collapse the first
+    // triangle. Shade the remaining triangle with its own normal.
+    if(xx===0&&yy===0&&zz===0){
+      if(d)this.face(a,c,d,null,color,emit,fade)
+      return
+    }
+    const k=1/Math.sqrt(xx*xx+yy*yy+zz*zz)
     const nx=xx*k,ny=yy*k,nz=zz*k
     const [r,g,l]=linear(color)
     const i=this.lc

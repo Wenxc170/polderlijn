@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { CameraRig } from './camera.ts'
+import {Exhibit} from './sections.ts'
 import { LensPass } from './lens.ts'
 import { RailMap } from './railmap.ts'
 import { Landscape } from '../world/landscape.ts'
@@ -13,8 +14,9 @@ import { Glow } from '../world/lights.ts'
 import { Batch, beginStreamFrame, glassMat, modelMat } from '../world/kit.ts'
 import { walkingMat } from '../world/props.ts'
 import { carriageMat, walkMat } from '../world/boarding.ts'
-import { Network } from '../core/network.ts'
+import { Network, type Station } from '../core/network.ts'
 import { Simulation } from '../core/sim.ts'
+import { secondsPerTick } from '../core/weather.ts'
 import { Quality } from '../core/quality.ts'
 
 export class World {
@@ -33,6 +35,7 @@ export class World {
   country:Countryside
   lens=new LensPass()
   lights=new Glow(this.scene)
+  exhibit?:Exhibit
   canvas:HTMLCanvasElement
   budget=new Quality()
   get quality(){return this.budget.level}
@@ -119,7 +122,7 @@ export class World {
   update(dt:number,motion:number){
     beginStreamFrame(this.frozen||this.frames<2)
     const {renderer:r,scene,landscape,sim,camera,quality}=this
-    if(camera.train.hidden){
+    if(camera.train.hidden&&!camera.train.clock?.waiting){
       const st=camera.train.from
       if(camera.mode!=='free')camera.toStation(st,true)
       camera.train=sim.board(st,1)[0]?.train||sim.running[0]||sim.initial
@@ -129,8 +132,8 @@ export class World {
     this.map.update(camera)
     const diagram=this.map.active
     landscape.uniforms.diagram.value=diagram?1:0
-    const speed=motion*.33333333
-    this.life+=speed
+    const speed=motion/secondsPerTick
+    this.life=sim.sceneTime
     this.wind+=speed*(.48+sim.weather.wind*2.18)
     r.info.reset()
     landscape.update(camera,sim.weather,speed,quality)
@@ -144,10 +147,13 @@ export class World {
     const c=camera.camera
     const shadows=camera.distance<1050&&quality>0
     r.shadowMap.autoUpdate=shadows
-    const nearby=[...this.districts.tiles].find(([s,d])=>s.canal&&d.root.visible)?.[0]
-    if(this.budget.reflect&&(nearby||!this.geography.dry(camera.center.x,camera.center.z)))landscape.reflect(r,scene,c,nearby?.ground??-.42)
+    let nearby:Station|undefined
+    for(const st of this.districts.visible.keys())if(st.canal){nearby=st;break}
+    if(camera.section)this.exhibit??=new Exhibit(this)
+    this.exhibit?.update(this)
+    if(!camera.section&&this.budget.reflect&&(nearby||!this.geography.dry(camera.center.x,camera.center.z)))landscape.reflect(r,scene,c,nearby?.ground??-.42)
     else landscape.uniforms.reflectPower.value=0
-    this.lens.render(r,scene,camera,sim.weather,this.life,quality,this.focus,diagram)
+    this.lens.render(r,scene,camera,sim.weather,this.life,quality,camera.section?.24:this.focus,diagram||!!camera.section)
     this.frames++
     const now=performance.now()
     if(now>this.last+660){
