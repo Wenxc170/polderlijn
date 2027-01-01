@@ -215,12 +215,13 @@ function heidelbergBridge(st:Station,b:Batch,y:number,d?:Detail){
 // Karlsruhe has five riveted steel sheds. The reduced four physical
 // tracks run below transverse ties, so no post lands between the rails.
 function karlsruheRoof(st:Station,b:Batch,d?:Detail){
-  const low=st.y+8.479,r=3.818,end=44.308,green=0x466663
+  const mid=st.forecourt*.5,low=st.y+8.479,r=3.818+mid/5,end=44.308,green=0x466663
   const ties=d?[-44.308,-33.661,-25.318,-17.632,-10.019,0,10.019,17.632,25.318,33.661,44.308]:[-end,0,end]
   for(const x of ties){
-    b.box(x,low-.182,0,.253,.333,r*10,green)
-    if(d)b.box(x,low-.871,0,.176,.129,r*10,green)
-    for(const z of islands(st)){
+    b.box(x,low-.182,mid,.253,.333,r*10,green)
+    if(d)b.box(x,low-.871,mid,.176,.129,r*10,green)
+    for(const q of st.groups)for(const at of islands(q)){
+      const z=at+q.annex
       const h=low-(st.y+1.046)
       if(x===0)continue
       b.box(x,low-h*.5,z,.196,h,.227,green)
@@ -233,14 +234,14 @@ function karlsruheRoof(st:Station,b:Batch,d?:Detail){
       }
     }
     if(d)for(let i=0;i<20;i++){
-      const z=(i-10)*r*.5
+      const z=mid+(i-10)*r*.5
       b.beam([x,low-(i%2?.86:.263),z],[x,low-(i%2?.263:.86),z+r*.5],.081,green)
     }
   }
   const n=d?10:6
   for(let s=-2;s<=2;s++){
-    const z=s*r*2
-    const pt=(x:number,j:number):Pt=>[x,low+(1-(2*j/n-1)**2)*(s?2.213:2.502),z+r*(2*j/n-1)]
+    const z=mid+s*r*2
+    const pt=(x:number,j:number):Pt=>[x,low+(1-(2*j/n-1)**2)*((s?2.213:2.502)+mid*.056),z+r*(2*j/n-1)]
     for(let j=0;j<n;j++){
       const roof=j===0||j===n-1||!d?b:d.gl
       roof.face(pt(-end,j),pt(end,j),pt(end,j+1),pt(-end,j+1),j===0||j===n-1?0x677c7b:d?0xb2d4dc:0x7e9eaa)
@@ -259,7 +260,7 @@ function karlsruheRoof(st:Station,b:Batch,d?:Detail){
     }
   }
   for(const k of [-1,1]){
-    const z=k*r*5
+    const z=mid+k*r*5
     b.box(0,low-.23,z,2*end,.617,.432,green)
     b.box(0,(st.y+st.ground)*.5,z,2*end,st.y-st.ground,.256,0x928370)
     if(!d)continue

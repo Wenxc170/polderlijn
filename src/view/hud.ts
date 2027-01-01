@@ -5,8 +5,9 @@ import { chinese, regionName } from '../world/geography.ts'
 import type { ViewMode } from './camera.ts'
 import {benelux,germany} from '../data/region.ts'
 import {badge,stockLabel} from '../core/identity.ts'
+import {hallNote,floorTag,liftReadout} from '../core/concourse.ts'
 import {trackFor} from '../core/platforms.ts'
-import {floors} from './sections.ts'
+import {floors,hallBanks,servesBank} from './sections.ts'
 
 export const views:Record<ViewMode,string>={free:'沙盘',follow:'跟车',seat:'靠窗',cab:'驾驶室'}
 export const button=(name:string,symbol:Icon,label:string,show=false,key='')=>`<button data-action="${name}" aria-label="${label}" title="${label}${key?'  '+key:''}" class="${show?'labeled':'square'}">${icon(symbol,show?19:21)}${show?'<span>'+label+'</span>':''}</button>`
@@ -125,7 +126,15 @@ export class Hud {
     const viewKey=[diagram.mode,diagram.area.id,diagram.stations.size,diagram.train?.number,diagram.train?.trips,diagram.mode==='speed'?diagram.speeds.key:diagram.running.length,diagram.train?.hidden,isDark].join('|')
     if(!menu.hidden&&viewKey!==diagram.key){
       diagram.key=viewKey
-      if(this.set('#route-menu',diagram.menu()))this.invalidateBounds()
+      const mounted=this.set('#route-menu',diagram.menu())
+      if(mounted)this.fields.delete('#map-details')
+      if(diagram.mode){
+        const pick=menu.querySelector<HTMLSelectElement>('#line-filter')!
+        if(pick.value!==diagram.mode)pick.value=diagram.mode
+        menu.firstElementChild!.classList.toggle('speed-menu',diagram.mode==='speed')
+        if(this.set('#map-details',diagram.menuDetails()))this.invalidateBounds()
+      }
+      if(mounted)this.invalidateBounds()
     }
     document.body.classList.toggle('diagram',diagram.active)
     const st=rig.stationInfo
@@ -151,34 +160,46 @@ export class Hud {
       const flag=area?area.id==='germany'?'DE':'BE · NL · LU':germany?'DE · NL · BE · LU':benelux?'NL · BE · LU':'NL'
       const title=area?.label||(germany?'欧洲路网':benelux?'Benelux':'Nederland')
       html=`<div class="bar"><em>${flag}</em><strong>${area?'区域路网':germany?'全网概览':benelux?'跨境路网':'全国路网'}</strong>${icon('next',17)}</div><h2>${title}</h2><div class="detail"><i></i>${area?.stops.length??sim.net.stations.length} 座车站<span>·</span>${area?.running??sim.running.length} 列车在线</div>`
-      if(diagram.active&&diagram.showTrams)html=`<div class="bar"><em>${flag}</em><strong>轻轨车站</strong></div><h2>${title}</h2><div class="detail">${diagram.stations.size} 座车站 <span>·</span> 仅展示</div>`
+    }else if(pf?.access){
+      const lift=pf.access==='lift'
+      const [,title,info]=hallNote(pf.st)
+      html='<div class="bar"><em>'+(lift?floorTag(pf.st):floors(pf.st.main)?.find(q=>servesBank(q,pf.st))?.tag??'0')+'</em><strong>'+(lift?'玻璃电梯':title)+'</strong>'+icon('next',17)+'</div>'+
+        '<h2>'+pf.st.name+'</h2><div class="detail">'+(lift?(liftReadout(pf.st,pf.lane,sim.sceneTime)+(this.speed?'':' · 已暂停')):info)+'</div>'
     }else if(pf){
-      const unit=pf.st.tram?'轻轨车站':at?badge(at):'出发时刻表'
-      const activity=pf.st.tram?'仅展示 · '+pf.st.tramLines:waiting?(at.finished?'图内终点':enter?'可上车':at.hold?'调度扣车':at.usage(at.from)===1?'只下客':'停止检票'):at?.target===pf.st.main?'即将进站':at?'驶离':'候车中'
+      const unit=at?badge(at):'出发时刻表'
+      const activity=waiting?(at.finished?'图内终点':enter?'可上车':at.hold?'调度扣车':at.usage(at.from)===1?'只下客':'停止检票'):at?.target===pf.st.main?'即将进站':at?'驶离':'候车中'
       const actual=at&&trackFor(sim,pf.st.main,at)
       html=`<div class="bar"><em>${actual?actual+' 道':'站台'}</em><strong>${unit}</strong>${icon('next',17)}</div>
        <h2>${pf.st.name}</h2><div class="detail"><i></i>${activity}${at?'<span>·</span> <b>'+at.to.name+'</b>':''}</div>`
     }else if(st){
-      html=`<div class="bar"><em>${st.code}</em><strong>${chinese[st.code]||regionName(st)}</strong>${icon('next',17)}</div><h2>${st.name}</h2><div class="detail">${st.tram?'轻轨车站 <span>·</span> 仅展示':icon('clock',15)+' 出发时刻表 <span>·</span> '+st.services.length+' 组线路'}</div>`
+      html=`<div class="bar"><em>${st.code}</em><strong>${chinese[st.code]||regionName(st)}</strong>${icon('next',17)}</div><h2>${st.name}</h2><div class="detail">${icon('clock',15)+' 出发时刻表 <span>·</span> '+st.services.length+' 组线路'}</div>`
     }else {
-      const station=t.calling?t.from:t.next
+      const station=t.calling?t.from.name:t.nextName
       const track=t.calling?trackFor(sim,t.from,t):''
       const status=t.finished?'图内终点':t.hold||t.status==='red'||t.status==='switch'||t.status==='fault'?t.waitText:t.calling?track?track+' 道':'停站':t.kmh+' km/h'
-      const next=t.calling?'':'下一站'
+      const next=t.calling?'':t.crossing?'跨境续行':'下一站'
       html=`<div class="bar">${badge(t)}<strong>${stockLabel(t)}</strong>${icon('next',17)}</div>
-      <h2>${next?'<small>'+next+'</small>':''}${station.name}</h2>
-      <div class="detail"><i class="${t.status==='red'||t.hold?'amber':''}"></i>${status}<span>·</span> 开往 <b>${t.to.name}</b></div>`
+      <h2>${next?'<small>'+next+'</small>':''}${station}</h2>
+      <div class="detail"><i class="${t.status==='red'||t.hold?'amber':''}"></i>${status}<span>·</span> 开往 <b>${t.headsign}</b></div>`
     }
     this.set('#info',html)
     let ride=''
     if(cut){
-      ride=(cut.q.bank?button('stand-'+cut.st.code,'platform','进入站台',true):'')+
+      ride=(cut.q.bank?button('stand-'+cut.st.code,'platform','进入站台',true):cut.q.passage?button('passage-'+cut.st.code,'stairs','走进站厅',true):'')+
         button('control-'+cut.st.code,'dispatch','调度台',true)+button('exterior','free','返回外观',true)
+    }else if(pf?.access){
+      const banks=hallBanks(pf.st)
+      const floor=floors(pf.st)?.find(q=>q.bank&&pf.st.main[q.bank]===pf.st)
+      const destination=pf.st.code==='DBHBF'||pf.st.code==='BFN'?floor?.tag+' 层':'站台'
+      ride=button('inlift','stairs',pf.access==='lift'?'回站厅':'跟随电梯',true)+
+        (banks.length>1?button('hallbank','dispatch','换站场',true):'')+
+        button('upstairs','platform','去'+destination,true)+button('floorback','free','返回分层',true)+button('free','close','返回外观',false,'P')
     }else if(pf){
       ride=button('nextbay','dispatch','换站台',true)+button('opposite','flip','另一端',true)
-      ride+=button('readboard','focus',pf.focus==='sign'?pf.st.tram?'看线路':'看总表':pf.focus==='hall'?'看站名':pf.focus==='name'?'回站台':'看站牌',true)
+      ride+=button('readboard','focus',pf.focus==='sign'?'看总表':pf.focus==='hall'?'看站名':pf.focus==='name'?'回站台':'看站牌',true)
+      if(hallBanks(pf.st).length)ride+=button('tohall','stairs','站厅',true)
       if(enter)ride+=button('embark','seat','上车',true)
-      else ride+=button('info',pf.st.tram?'line':'clock',pf.st.tram?'车站信息':'时刻表',true)
+      else ride+=button('info','clock',pf.st.tram?'车站信息':'时刻表',true)
       ride+=button('free','close','离开站台',false,'P')
     }else if(rig.mode==='seat'){
       ride=button('flip','flip',rig.side>0?'右窗':'左窗',true)

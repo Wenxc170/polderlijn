@@ -3,6 +3,7 @@ import { Rng, terrain, clamp, mod, smooth, mix, TAU, type Pose } from '../core/m
 import type { Link, Network, Station } from '../core/network.ts'
 import {frontage,gardenWalk,streetExtent,gradedStreet,streetLevel} from './streetPlan.ts'
 import {fouls} from '../core/gauge.ts'
+import {ordinaryStation} from '../core/stationDesign.ts'
 import { Batch, Instances, modelMat, type Pt } from './kit.ts'
 import { car,bicycle,prefab } from './props.ts'
 import { landings, regionAt, type Geography } from './geography.ts'
@@ -366,12 +367,20 @@ export function makeVerge(parent:T.Group,net:Network,geo:Geography,mat:T.Materia
   // through a neighbouring station's clipped forecourt.
   const aprons:{st:Station,lo:number,hi:number,z:number,garden:boolean}[]=[]
   const reach=(end-start)*.5+178
-  if(e.a.country==='DE'||e.b.country==='DE')net.stationGrid.visit(middle.x,middle.z,reach,st=>{
-    if(st===e.a||st===e.b||st.country!=='DE'||(st.x-middle.x)**2+(st.z-middle.z)**2>reach*reach)return
+  net.stationGrid.visit(middle.x,middle.z,reach,st=>{
+    if(st===e.a||st===e.b||(st.x-middle.x)**2+(st.z-middle.z)**2>reach*reach)return
+    const halt=ordinaryStation(st)
+    if(!halt&&st.country!=='DE')return
     const {lo,hi,front,rear}=frontage(st)
+    // The cutting on a neighbouring route must not bury the entrance.
+    // Keep the footpaths clear even where no parallel road fits at all.
+    if(halt)for(const v of [front,rear]){
+      const half=halt.length/2+3.6
+      aprons.push({st,lo:-half,hi:half,z:v,garden:true})
+    }
     for(const v of [front,rear]){
       const [a,b]=streetExtent(net,geo,st,lo,hi,v,0,6.935)
-      if(b-a>=18&&(a> -21||b<21))aprons.push({st,lo:a,hi:b,z:v,garden:gardenWalk(a,b)})
+      if(b-a>=18&&(halt||a> -21||b<21))aprons.push({st,lo:a,hi:b,z:v,garden:gardenWalk(a,b)})
     }
   })
   // In the open cuts all ground props need to clear the wall cap, not

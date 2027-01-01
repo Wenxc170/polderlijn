@@ -72,6 +72,49 @@ function tree(b:Batch,p:Props,x:number,y:number,z:number,h:number,light:boolean)
 
 // A pair of short terraces, interrupted by a small garden on the line of
 // the main entrance. Keep the diagonal corner free of projecting bays.
+function reisingerPark(b:Batch,p:Props,q:Square,y:number,light:boolean){
+  // The two lawns are framed by the station boulevard and the cross
+  // street. Keep the narrower corner clear if the outer curb is clipped.
+  const east=q.x-6.56,west=Math.max(q.a,q.c)+5.973,width=east-west
+  const from=q.rear+6.245,to=q.front-6.245,x=(east+west)/2
+  if(width<14)return
+  b.box(x,y-.12,(from+to)/2,width,.504,to-from,0xc6b89b,0,false)
+  b.slab(x,y+.146,q.mid,width,4.719,warm)
+  for(const k of [-1,1]){
+    const end=k<0?from:to
+    const length=Math.abs(end-q.mid)-6.68,z=q.mid+k*(4.08+length*.5)
+    for(const s of [-1,1]){
+      b.slab(x+s*width*.244,y+.167,z,width*.369,length,0x8cab62)
+      for(let i=5;i<length-.4;i+=8.24){
+        const u=x+s*width*.406,v=q.mid+k*(i+4.19)
+        tree(b,p,u,y+.172,v,6.513+Math.cos(i),light)
+        if(!light&&i%3<1.46)p.lamp(u+s*1.879,y+.141,v)
+      }
+      b.box(x+s*width*.399,y+.463,z,.718,.637,length,0x507444)
+    }
+    const v=q.mid+k*15.572,d=15.353
+    b.box(x,y+.218,v,8.872,.443,d,0xe1d8bd,0,false)
+    b.slab(x,y+.45,v,8.117,d-.84,0x609eaa,.094)
+    for(const i of [-1,0,1]){
+      const a=v+4.619*i,h=i?1.726:3.492
+      b.cylinder(x,y+.479+h*.5,a,.274,h,0xc5e6e1,.085,7,.27)
+      if(light)continue
+      b.orb(x,y+.53+h,a,.192,.284,.182,0xd3f0ed,6,4,.38)
+      for(let m=0;m<8;m++){
+        const c=Math.cos(m*pi/4),s=Math.sin(m*pi/4)
+        b.beam([x,y+.486+h*.944,a],[x+c*h*.286,y+h*.864,a+s*h*.286],.056,0xcce3db,.065,.241)
+        b.beam([x+c*h*.286,y+h*.864,a+s*h*.286],[x+c*h*.447,y+.541,a+s*h*.447],.063,0xbcdad7,.063,.213)
+      }
+    }
+    if(light)continue
+    for(let j=0;j<6;j++)p.person(x-.931*Math.cos(j),y+.156,q.mid+k*(length-2.531*j),j)
+    for(const s of [-1,1]){
+      b.box(x+s*7.29,y+.528,q.mid+k*3.857,4.287,.159,.722,0x804e36)
+      for(const r of [-1,1])b.box(x+s*7.29+r*1.62,y+.336,q.mid+k*3.857,.285,.4,.482,iron)
+    }
+  }
+}
+
 function opposite(st:Station,b:Batch,p:Props,q:Square,light:boolean){
   const {x,a,c,rear,front,mid}=q,y=st.ground,side=Math.sign(x),angle=side*pi/2
   const edge=(z:number)=>mix(a,c,(z-rear)/(front-rear))
@@ -238,7 +281,8 @@ export function headSquare(st:Station,b:Batch,p:Props,q:Square,light=false){
   if(q.a){
     road(b,p,q,y,light)
     road(b,p,q,y,light,true)
-    opposite(st,b,p,q,light)
+    if(st.code==='DFW')reisingerPark(b,p,q,y,light)
+    else opposite(st,b,p,q,light)
   }
   interchange(st,b,p,q,light)
   if(st.code==='DFF')skyline(b,p,y,light)

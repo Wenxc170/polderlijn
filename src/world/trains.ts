@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Batch, type Pair, type Pt, shade } from './kit.ts'
+import { Batch, modelMat, type Pair, type Pt, shade } from './kit.ts'
 import { stock, type Model } from '../data/services.ts'
 import { carLength, Simulation, type Train } from '../core/sim.ts'
 import type { CameraRig } from '../view/camera.ts'
@@ -131,7 +131,7 @@ function nose(b:Batch,model:Model,cut:number,top:number,tail:boolean,gates:Entra
   const data=stock[model],body=data.body
   const sng=['SNG','SLT','FLIRT','FLIRT3','LINT','GTW','RR','RRA','DB','QBUZZ','VIAS','EUROBAHN'].includes(model)
   const be=belgian(model),lu=luxembourg(model)
-  const angular=locomotive(model)||['ICM','DDZ','AM96','MW41','M6','TER2N','SBBA','AVG','CITYLINK','VARIO','RS1'].includes(model)
+  const angular=locomotive(model)||['ICM','DDZ','AM96','MW41','M6','TER2N','SBBA','AVG','BZB','CITYLINK','VARIO','RS1'].includes(model)
   const long=streamline(model),icm=model==='ICM',sprinter=model==='SNG',virm=model==='VIRM'||model==='NACHT'||model==='DDZ'
   const db=model==='DBET'||model==='DB'||model==='DBRE'||model==='DBS'||model==='SBHH'
   const face=european(model)?(!tail&&enginePaint[model]||cabPaint(model)):sprinter||model==='EUROSTAR'||be||model==='EUROCITY'?0xffcb12:lu?claret:sng||inoui(model)?data.band:body
@@ -489,12 +489,59 @@ export function coach(model:Model,part:number,electric:boolean,gates:Entrances) 
   return b.geometry(true)
 }
 function motorInk(m:Model){return inoui(m)||m==='DB'||m==='ICE'||m==='DBRE'?0xc42045:stock[m].band}
-type SetPiece={mesh:T.InstancedMesh,n:number,opening:T.InstancedBufferAttribute,gates:Entrances}
+type SetPiece={mesh:T.InstancedMesh,n:number,opening:T.InstancedBufferAttribute,alpha:T.InstancedBufferAttribute,gates:Entrances}
+// Beyond the close-up stock the atlas draws the track but does not draw
+// train symbols at eye level. Retain the actual cars in that gap. These
+// shells use the same bogie chords and livery as the detailed vehicles.
+class DistantStock {
+  private pool=new Map<string,T.InstancedMesh>()
+  private parent:T.Group
+  constructor(parent:T.Group){this.parent=parent}
+  begin(){for(const m of this.pool.values())m.count=0}
+  add(type:Model,part:number,matrix:T.Matrix4){
+    const key=type+part
+    let mesh=this.pool.get(key)
+    if(!mesh){
+      const b=new Batch(),{body,band,deck}=stock[type],height=deck?4.57:3.9
+      const freight=type==='CARGO'||type==='SYLT',cab=part!==0
+      b.box(0,.66,0,15.71,.84,2.49,0x2e3641)
+      b.box(cab?-.51:0,height/2+.39,0,cab?15.7:16.73,height-.78,2.97,body)
+      b.box(cab?-.58:0,height,0,cab?15.24:16.21,.21,2.74,0x67707a)
+      if(!freight){
+        b.box(-.4,1.64,0,15.77,.29,3.018,band)
+        for(const y of deck?[1.98,3.59]:[2.56]){
+          b.box(-.38,y,0,15.52,.91,3.034,0x203448)
+          for(let i=-3;i<=3;i++)b.box(i*2-.37,y,0,1.68,.65,3.048,0x566d7b,.84)
+        }
+      }
+      if(cab){
+        b.box(7.82,1.86,0,1.23,2.26,2.7,body)
+        b.box(7.48,2.91,0,.81,.96,2.59,0x162c46)
+        for(const d of [-.96,.96])b.box(8.46,1.74,d,.13,.38,.5,part===1?0xfff0bc:0xd92329,-1)
+      }
+      mesh=new T.InstancedMesh(b.geometry(),modelMat,128)
+      mesh.frustumCulled=false;mesh.count=0
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      this.pool.set(key,mesh);this.parent.add(mesh)
+    }
+    if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,matrix)
+  }
+  end(){
+    for(const m of this.pool.values()){
+      m.visible=m.count>0
+      if(!m.count)continue
+      m.instanceMatrix.clearUpdateRanges()
+      m.instanceMatrix.addUpdateRange(0,m.count*16)
+      m.instanceMatrix.needsUpdate=true
+    }
+  }
+}
 export class RollingStock {
   group=new T.Group()
   store=new Map<string,SetPiece>()
   boarding=new Boarding(this.group)
   indicators=new Indicators(this.group)
+  private distant=new DistantStock(this.group)
   seen:Train[]=[]
   private view=new T.Frustum()
   private matrix=new T.Matrix4()
@@ -512,7 +559,9 @@ export class RollingStock {
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       const opening=gates.attach(g,84)
       mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true
-      result={mesh,n:0,gates,opening}
+      const alpha=new T.InstancedBufferAttribute(new Float32Array(84),1).setUsage(T.DynamicDrawUsage)
+      g.setAttribute('visibilityFactor',alpha)
+      result={mesh,n:0,gates,opening,alpha}
       this.store.set(key,result);this.group.add(mesh)
     }
     return result
@@ -524,26 +573,45 @@ export class RollingStock {
     if(hide)return
     this.boarding.begin()
     this.indicators.begin()
+    this.distant.begin()
     const camera=rig.camera
+    const range=rig.section?800:rig.eyeLevel||rig.mode==='follow'?2140:1550
     this.view.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const o of this.store.values())o.n=0
     const center=rig.center,matrix=this.matrix,rot=this.rotation
     for(const t of sim.running){
       // A station can have a second, offset deck. Bound the entire curve
       // from its actual rail endpoint before resolving the platform fan.
-      const link=t.link,a=link.floorA
-      const reach=800+link.length+Math.max(12,Math.abs(t.platform),Math.abs(t.entry))
-      if(t.pos>=0&&t.pos<=link.length&&(Math.abs(a.x-center.x)>reach||Math.abs(a.z-center.z)>reach))continue
+      const link=t.link,a=link.floorA,b=link.floorB
+      const reach=range+link.length*.5+22
+      if(t.pos>=0&&t.pos<=link.length&&(Math.abs((a.x+b.x)*.5-center.x)>reach||Math.abs((a.z+b.z)*.5-center.z)>reach))continue
       const p=t.pose()
       const distance=(p.x-center.x)**2+(p.z-center.z)**2
-      if(distance>800**2)continue
+      if(distance>range*range)continue
+      const visibility=t.visibleFraction
+      if(distance>620**2&&t!==rig.train&&visibility===1){
+        if(rig.distance>694||t.underground)continue
+        this.bounds.center.set(p.x,p.y+2.4,p.z)
+        if(!this.view.intersectsSphere(this.bounds))continue
+        this.seen.push(t)
+        for(let j=0;j<t.stock.cars;j++){
+          const s=t.half-(j+.5)*carLength,tail=j>0&&j+1===t.stock.cars
+          const f=t.pose(s+5.75),rear=t.pose(s-5.75)
+          matrix.makeRotationY(-Math.atan2(f.z-rear.z,f.x-rear.x))
+          matrix.multiply(rot.makeRotationZ(Math.atan((f.y-rear.y)/11.5)))
+          if(tail)matrix.multiply(rot.makeRotationY(Math.PI))
+          matrix.setPosition((f.x+rear.x)*.5,(f.y+rear.y)*.5+.017,(f.z+rear.z)*.5)
+          this.distant.add(t.model,j===0?1:tail?2:0,matrix)
+        }
+        continue
+      }
       const fromSeat=rig.inside&&t===rig.train
       const opening=doorPhase(t,sim)
       if(!fromSeat)this.seen.push(t)
       else if(!opening)continue
       this.bounds.center.set(p.x,p.y+2.4,p.z)
       if(distance>Math.max(165,rig.distance*.94)**2&&!this.view.intersectsSphere(this.bounds))continue
-      const row=!fromSeat&&t.model!=='CARGO'&&distance<306**2&&rig.distance<335?this.indicators.row(t):-1
+      const row=visibility>.94&&!fromSeat&&t.model!=='CARGO'&&distance<306**2&&rig.distance<335?this.indicators.row(t):-1
       const count=t.stock.cars
       for(let j=0;j<count;j++){
         const tail=j>0&&j===count-1,part=j===0?1:tail?2:t.model==='CARGO'||t.model==='SYLT'?j+3:0
@@ -552,6 +620,7 @@ export class RollingStock {
         const s=(count*.5-.5-j)*carLength
         if(opening&&distance<246**2&&rig.distance<340)this.boarding.add(t,sim,j,s,tail,piece.gates.locations)
         if(fromSeat)continue
+        piece.alpha.setX(piece.n,visibility)
         piece.opening.setX(piece.n,t.model==='HSB'&&j===0?(t.meters*KM/717)%(2*Math.PI):tail?-opening:opening)
         const f=t.pose(s+5.75),b=t.pose(s-5.75)
         matrix.makeRotationY(-Math.atan2(f.z-b.z,f.x-b.x))
@@ -567,11 +636,13 @@ export class RollingStock {
     }
     this.boarding.end()
     this.indicators.end()
+    this.distant.end()
     for(const o of this.store.values()){
       o.mesh.count=o.n;o.mesh.visible=o.n>0
       if(o.n){
         const m=o.mesh.instanceMatrix
         m.clearUpdateRanges();m.addUpdateRange(0,o.n*16);m.needsUpdate=true
+        o.alpha.clearUpdateRanges();o.alpha.addUpdateRange(0,o.n);o.alpha.needsUpdate=true
         o.opening.clearUpdateRanges();o.opening.addUpdateRange(0,o.n);o.opening.needsUpdate=true
       }
     }

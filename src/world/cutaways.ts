@@ -84,25 +84,13 @@ export class Cutaways {
 }
 
 function station(ctx:CanvasRenderingContext2D,st:Station){
-  if(st.country==='DE'){
-    ctx.save()
-    ctx.translate(st.x,st.z);ctx.rotate(Math.atan2(st.axis.z,st.axis.x))
-    const w=st.tunnelRadius(0)
-    ctx.fillRect(-56,-w,112,2*w)
-    ctx.restore()
-    return
-  }
-  for(const root of st.edges)for(const e of root.variants?.values()??[root]){
-    if(e.floor(st)!==st)continue
-    const both=e.floorA.tunnel&&e.floorB.tunnel
-    for(let j=0;j<Math.min(345,e.length*(both?.51:.811));j+=1.6){
-      const p=e.point(st===e.a?j:e.length-j)
-      if(p.y>terrain(p.x,p.z)+.88||e.tunnels.length&&j>90)break
-      ctx.beginPath()
-      ctx.arc(p.x,p.z,Math.max(e.quad?16.34:0,st.tunnelRadius(j)),0,Math.PI*2)
-      ctx.fill()
-    }
-  }
+  // The roof is a single rectangle across all same-level bores. Each
+  // open ramp is cut separately, only from its own portal onward.
+  ctx.save()
+  ctx.translate(st.x,st.z);ctx.rotate(Math.atan2(st.axis.z,st.axis.x))
+  const {left,right}=st.coveredSpan
+  ctx.fillRect(-55.92,left,111.84,right-left)
+  ctx.restore()
 }
 
 function approach(ctx:CanvasRenderingContext2D,e:Link,edge:number,end:number){

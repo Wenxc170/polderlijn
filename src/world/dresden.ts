@@ -1,5 +1,7 @@
 import type {Texture} from 'three'
 import type {Station} from '../core/network.ts'
+import {liftCars} from './muiderpoort.ts'
+import {perforatedSlab} from './berlin.ts'
 import {islands} from '../core/fixtures.ts'
 import {mix} from '../core/math.ts'
 import {Batch,labelTexture,placard,type Pt} from './kit.ts'
@@ -9,7 +11,7 @@ import {badge} from './germanHalls.ts'
 
 // Dresden Hbf, Wiener Platz. DB's roof section is 31 / 59 / 31 m wide.
 // The middle shed ends about a quarter of a train length before the
-// side aisles. Keep the simulation's two existing banks of four tracks.
+// side aisles. Ground-level terminal, two raised through halls.
 const pi=Math.PI,stone=0xd2ae80,ashlar=0xe4cba2,trim=0xf1dfbf,shadow=0x9e7653
 const copper=0x487370,bronze=0x375957,iron=0x394d52,zinc=0x758e94,steel=0xb1bdb9
 const pane=0x3c5866,lamp=0xffecc1,navy=0x13325b,gold=0xdaaa45,shaft=0x557d85
@@ -108,10 +110,16 @@ function stanchion(b:Batch,x:number,y:number,z:number,height:number){
 }
 function shed(st:Station,b:Batch,d?:Detail){
   const y=st.y,top=y+spring,start=y+1.046,base=st.ground+.105
-  membrane(b,top,0,9.638,7.674,24.101,d)
+  membrane(b,top,0,wall,10.97,24.101,d)
   for(const k of [-1,1]){
     const z=k*wall
-    membrane(b,top,k*14.637,4.999,3.802,50.764,d)
+    // Short glass shoulders flank the higher reception dome.
+    for(let j=0;j<6;j++){
+      const z0=k*(9.64+1.666*j),z1=z0+k*1.666
+      const y0=top+3.802*Math.sin(pi*j/6),y1=top+3.802*Math.sin(pi*(j+1)/6)
+      b.face([24.1,y0,z0],[50.76,y0,z0],[50.76,y1,z1],[24.1,y1,z1],0xecebdc)
+      b.box(37.43,y0,z0,26.67,.164,.238,zinc)
+    }
     b.box(1.17,(base+start)/2,z,99.186,start-base,.724,stone,0,false)
     b.box(1.17,start+.269,z,99.186,.619,.864,ashlar)
     b.box(1.17,top-.477,z,99.331,.899,.644,bronze)
@@ -220,14 +228,16 @@ function stairs(b:Batch,g:Batch,z:number,from:number,to:number,bottom:number,top
 }
 
 function transfer(st:Station,b:Batch,d:Detail){
-  const low=st.below,deck=st.y+(low?7.742:gallery),y=st.y+1.046
-  const x=low?2.696:43.801,from=low?-4.727:36.028
+  const deck=st.y+gallery,y=st.y+1.046
+  const x=43.801,from=36.028
   const {p,glass:g}=d,thick=.391
-  b.box(x+2.227,deck-thick/2,0,4.456,thick,38.491,0xb9b3a5)
+  const wells=islands(st).map(z=>[45.879,47.652,z-.899,z+.899] as [number,number,number,number])
+  perforatedSlab(b,deck,thick,[x,x+4.455,-19.245,19.245],wells,0xb9b3a5)
+  liftCars(st,p,y,deck,46.771)
   b.box(x+4.333,deck-.323,0,.234,.494,38.54,bronze)
   for(const z of islands(st)){
     stairs(b,g,z,from,x,y,deck)
-    const u=low?4.011:46.771
+    const u=46.771
     const height=deck-y+2.405
     g.box(u,y+height*.5,z,1.679,height,1.778,0x76b3b7)
     b.box(u,y+height,z,1.868,.218,1.896,copper)
@@ -241,12 +251,9 @@ function transfer(st:Station,b:Batch,d:Detail){
       }
       b.box(u,(deck+y)*.5,z+k*.936,.146,deck-y,.069,bronze)
     }
-    for(let i=1;i<3;i++)b.box(u,mix(y,deck,i/3),z,1.767,.105,1.855,steel)
+    for(const k of [-1,1])b.box(u,deck-.121,z+.938*k,1.734,.22,.076,steel)
   }
-  if(low){
-    walkway(b,x+4.378,deck,0,.103,38.223)
-    for(const k of [-1,1])for(const z of [3.011,11.464,18.161])walkway(b,x+.064,deck,k*z,.136,z>15?2.091:z>6?6.98:5.96)
-  }else{
+  {
     // This landing is also the floor of the east reception hall.
     b.box(30.003,deck-.223,0,11.882,.446,19.241,0xbeb5a4)
     b.box(39.862,deck-.223,0,7.849,.446,12.023,0xbeb5a4)
@@ -435,14 +442,14 @@ function northFront(st:Station,b:Batch,d?:Detail){
         b.ring(0,h+1.188,.417,.681,.096,gold,16)
       }
     })
-    caption(d.p,royal?'KÖNIGSPAVILLON':'DRESDEN  HAUPTBAHNHOF',x,y+5.091,z-.553,w-4.813,1.307,pi,'')
-    if(!royal)badge(d.p,x,y+10.389,z-.296,2.562,pi)
+    caption(d.p,royal?'KÖNIGSPAVILLON':'DRESDEN  HAUPTBAHNHOF',x,y+5.091,z-22.253,w-4.813,1.307,pi,'')
+    if(!royal)badge(d.p,x,y+10.389,z-21.996,2.562,pi)
   }
-  if(d)for(let i=0;i<12;i++)d.p.animate('person'+i%8,()=>person(i%8),-36,40,-37.972+(i%2?.478:-.485),y,0,i%2?1.183:-1.124,12.521*i,.065,true)
+  if(d)for(let i=0;i<12;i++)d.p.animate('person'+i%8,()=>person(i%8),-36,40,-59.672+(i%2?.478:-.485),y,0,i%2?1.183:-1.124,12.521*i,.065,true)
 }
 
 function campus(st:Station,b:Batch,d?:Detail){
-  const y=st.ground+.167,z=20.911
+  const y=st.ground+.167,z=42.611
   b.box(1.63,y-.097,z,92.884,.194,2.493,0xbeb6a8,0,false)
   b.box(5.883,y+1.637,z,9.402,3.293,1.587,0x425b68,0,false)
   b.box(5.883,y+3.402,z+.143,10.181,.261,2.051,0x287c80)
@@ -498,56 +505,52 @@ function campus(st:Station,b:Batch,d?:Detail){
   }
 }
 
-function lower(st:Station,b:Batch,d:Detail){
-  const y=st.y
-  b.box(0,y-.792,0,113,.639,40.127,0x464f51)
-  b.box(0,y+10.322,0,122,.436,39.881,0xb6b7ae,-.283)
-  for(const k of [-1,1]){
-    const z=k*19.13
-    b.box(0,y+5.071,z,116,10.394,.938,stone)
-    b.box(0,y+1.233,z-k*.522,113,1.478,.145,bronze)
-    b.box(0,y+5.513,z-k*.544,113,.337,.154,copper)
-    b.at(0,y,z-k*.502,k>0?pi:0,()=>{
-      for(let i=-7;i<=7;i++){
-        const x=i*7.312
-        opening(b,x,1.164,.142,6.229,5.978,2.177,.194+(i%2)*.067)
-        b.box(x,5.474,.301,6.562,.164,.515,lamp,-.669)
-      }
+function throughHall(st:Station,b:Batch,d?:Detail){
+  const crown=st.y+8.914,deck=st.y-.34,base=st.ground+.127
+  const outside=Math.sign(st.annex),z=10.099*outside
+  membrane(b,crown,0,10.099,5.679,50.764,d)
+  for(const s of [-1,1]){
+    const v=s*z
+    b.box(1.157,crown-.27,v,99.213,.699,.53,copper)
+    b.box(1.157,deck+.524,v,99.213,1.059,.416,ashlar)
+    if(!d)continue
+    d.glass.box(1.157,(crown+deck)*.5,v,99.216,crown-deck,.096,0x8fb9bf)
+    for(let i=0;i<=14;i++){
+      const x=west+i*7.084
+      b.box(x,(crown+deck)*.5,v,.317,crown-deck,.314,bronze)
+      if(i===14)break
+      b.beam([x,crown-2.221,v],[x+2.036,crown-.354,v],.116,iron)
+      b.beam([x+7.084,crown-2.221,v],[x+5.048,crown-.354,v],.116,iron)
+      for(const u of [1.761,3.542,5.326])b.box(x+u,(crown+deck)*.5,v,.077,crown-deck,.176,zinc)
+    }
+    for(const h of [2.689,5.438,7.156])b.box(1.157,deck+h,v,99.213,.117,.187,zinc)
+    b.box(1.157,crown-1.515,v*.684,97.9,.177,.283,iron)
+    b.box(1.157,crown-1.666,v*.684,97.9,.123,.221,lamp,-.648)
+  }
+  for(const s of [-1,1]){
+    b.box(30.811*s,(base+deck)/2,z,36.976,deck-base,.544,stone,0,false)
+    if(!d)continue
+    b.at(30.811*s,base,z+outside*.291,outside>0?0:pi,()=>{
+      for(let i=-2;i<=2;i++)opening(b,7.24*i,.237,.03,5.926,4.271,1.714,.256)
+      b.box(0,6.698,0,37.217,.342,.497,trim)
     })
-    for(const x of [-36.56,-14.624,14.624,36.56]){
-      b.box(x,y+4.126,z-.784*k,6.441,1.191,.172,navy)
-      caption(d.p,k>0?'Bayrische Straße   ↗':'Wiener Platz   ↗',x,y+4.114,z-.887*k,6.309,1.014,k>0?pi:0)
-    }
-    for(const v of [7.019,16.066]){
-      b.box(0,y+7.244,k*v,105,.181,.364,iron)
-      for(let j=-6;j<=6;j++){
-        if(!j)continue
-        b.box(j*7.953,y+7.117,k*v,5.724,.097,.234,lamp,-1.026)
-      }
-    }
-    for(const x of [-39.452,-25.429,-9.754,9.754,25.429,39.452])stanchion(b,x,y+1.046,7.019*k,8.511)
   }
-  for(let i=-7;i<=7;i++){
-    if(i===0||i===1)continue
-    b.box(i*7.312,y+9.567,0,.316,.813,38.367,copper)
-    b.box(i*7.312,y+9.066,0,.352,.151,38.367,ashlar)
-  }
-  transfer(st,b,d)
+  if(d)caption(d.p,outside>0?'SÜDHALLE':'NORDHALLE',0,base+5.842,z+outside*.107,10.663,1.158,outside>0?0:pi)
 }
 
 function model(st:Station,b:Batch,d?:Detail){
-  if(st.below){
-    if(d)lower(st,b,d)
-    return
-  }
+  if(st.annex)return throughHall(st,b,d)
   shed(st,b,d)
   eastHall(st,b,d)
-  northFront(st,b,d)
+  b.at(0,0,-21.7,0,()=>northFront(st,b,d))
   campus(st,b,d)
   if(d)transfer(st,b,d)
 }
 export function dresden(st:Station,b:Batch,glass:Batch,p:Props,board:Texture){
   model(st,b,{glass,p,board})
 }
-export function dresdenApproach(st:Station,b:Batch){model(st,b)}
+export function dresdenApproach(st:Station,b:Batch){
+  model(st,b)
+  for(const q of st.groups)if(q.annex)b.at(0,0,q.annex,0,()=>model(q,b))
+}
 

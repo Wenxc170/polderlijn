@@ -5,7 +5,7 @@ import type { Train } from './sim.ts'
 // contrast, follows the train. All monograms are drawn locally at UI size.
 const swatch=(mark:string,bg:string,fg='#fff',dot=bg)=>({mark,bg,fg,dot,hex:parseInt(dot.slice(1),16)})
 const palette={
-  avg:swatch('AVG','#f8c832','#7e1a20','#d67a1e'),kvv:swatch('KVV','#ad2231','#fff','#d33137'),
+  bzb:swatch('BZB','#0072ad','#fff','#72c6db'),avg:swatch('AVG','#f8c832','#7e1a20','#d67a1e'),kvv:swatch('KVV','#ad2231','#fff','#d33137'),
   cb:swatch('C','#183e74','#fff','#087ec5'),rt:swatch('RT','#087377','#fff','#147d84'),
   ns:swatch('NS','#ffd13a','#072e69','#ffc320'),
   b:swatch('B','#0066a0','#fff','#137fcd'),cfl:swatch('CFL','#97254f','#fff','#c73771'),
@@ -59,6 +59,7 @@ function identify(x:LabelSource){
   if(/RRReis|Blauwnet/.test(op))return palette.rr
   if(/NS\b/.test(op))return palette.ns
   if(op.startsWith('City-Bahn Chemnitz'))return palette.cb
+  if(op.includes('Zugspitzbahn'))return palette.bzb
   if(op.startsWith('AVG '))return palette.avg
   if(op.startsWith('KVV '))return palette.kvv
   if(op.startsWith('RegioTram Kassel'))return palette.rt

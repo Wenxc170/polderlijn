@@ -9,7 +9,8 @@ const sheet={
   alpine:[575,2,146,211],coast:[725,2,146,211],city:[875,2,146,211],
   exit:[2,258,280,74],trains:[2,336,280,74],tunnel:[2,414,280,88],
   directions:[290,258,279,121],map:[575,218,316,245],s:[896,218,124,124],
-  help:[290,386,138,112],cycle:[434,386,135,112]
+  help:[290,386,138,112],cycle:[434,386,135,112],
+  timetable:[896,347,124,114],uitgang:[575,468,145,41],sortie:[725,468,145,41],both:[875,468,146,41]
 } as const
 type Print=keyof typeof sheet
 let stock:T.MeshBasicMaterial|undefined
@@ -63,6 +64,18 @@ function artwork(){
         for(let i=0;i<3;i++){
           rect(207,35+i*56,94,8,i?blue:red)
           for(let j=0;j<4;j++)rect(207,49+i*56+j*8,90-j%3*13,3,'#8696a0')
+        }
+      }else if(name==='uitgang'||name==='sortie'||name==='both'){
+        const nl=name==='uitgang'
+        if(nl)rect(0,0,w,h,yellow)
+        text(nl?'↓  Uitgang':name==='sortie'?'↓  Sortie':'↓ Uitgang / Sortie',7,30,26,w-14,nl?blue:white)
+      }else if(name==='timetable'){
+        rect(0,18,w,h-18,'#fff4c5');text('00 – 24',7,14,12,74)
+        circle(111,9,7,white);path([111,4,111,9,116,11],blue,1.5)
+        for(let j=0;j<11;j++){
+          const v=22+8*j
+          rect(5,v,14,5,blue);rect(21,v,14,5,j%4?blue:red)
+          rect(38,v,56-j*9%27,4,'#9c9168');rect(104,v,12,4,'#68665d')
         }
       }else if(name==='map'){
         rect(0,0,w,h,white);rect(0,0,w,36,blue);text('Liniennetz',12,27,26,220)

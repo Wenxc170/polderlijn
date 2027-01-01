@@ -114,27 +114,34 @@ function vault(b:Batch,gl:Batch|undefined,len:number,r:number,h:number,lift:numb
 }
 function trainShed(st:Station,b:Batch,gl?:Batch){
   const transverse=st.code==='DKD',steel=transverse?0x74858b:0x436865
-  const high=st.y+9.311,span=transverse?43.246:47.277,r=18.879
+  const mid=st.forecourt*.5,high=st.y+9.311,span=transverse?43.246:47.277,r=18.879+mid
   if(transverse){
     for(const k of [-3,-1,1,3]){
       const x=k*span/4,build=()=>vault(b,gl,2*r,span/4,high,4.193,steel)
-      b.at(x,0,0,pi/2,()=>gl?gl.at(x,0,0,pi/2,build):build())
+      b.at(x,0,mid,pi/2,()=>gl?gl.at(x,0,mid,pi/2,build):build())
     }
     for(let j=-2;j<=2;j++){
       const x=span*j/2
-      b.box(x,high-.423,0,.492,.854,2*r+.12,steel)
-      if(gl)for(let i=-5;i<=5;i++)b.beam([x,high-.88,i*3.294-1.55],[x,high-.143,i*3.294+1.55],.166,silver)
+      b.box(x,high-.423,mid,.492,.854,2*r+.12,steel)
+      const bays=Math.floor(r/3.294)
+      if(gl)for(let i=-bays;i<=bays;i++)b.beam([x,high-.88,mid+i*3.294-1.55],[x,high-.143,mid+i*3.294+1.55],.166,silver)
+      for(let v=19.73;v<st.forecourt;v+=39.46){
+        b.box(x,(high+st.ground)/2,v,.513,high-st.ground,.62,steel)
+        for(const k of [-1,1])b.beam([x,high-3.391,v],[x,high-.664,v+k*3.615],.299,steel)
+      }
     }
   }else{
-    vault(b,gl,span*2,r,high,10.594,steel)
+    const rise=10.594+mid*.227
+    const build=()=>vault(b,gl,span*2,r,high,rise,steel)
+    b.at(0,0,mid,0,()=>gl?gl.at(0,0,mid,0,build):build())
     // Ridge lantern and the continuous tie rods are visible at a distance.
-    b.box(0,high+10.93,0,2*span,.92,3.245,0x5e8076)
-    b.box(0,high+11.464,0,2*span+.25,.191,3.621,0x456058)
+    b.box(0,high+rise+.336,mid,2*span,.92,3.245,0x5e8076)
+    b.box(0,high+rise+.87,mid,2*span+.25,.191,3.621,0x456058)
     if(gl)for(let i=-10;i<=10;i++)for(const k of [-1,1])
-      b.panel(i*4.413,high+10.943,k*1.648,3.96,.617,window,.243)
+      b.panel(i*4.413,high+rise+.349,mid+k*1.648,3.96,.617,window,.243)
   }
   for(const k of [-1,1]){
-    const z=k*r,w=span*2,h=high-st.y+.42
+    const z=mid+k*r,w=span*2,h=high-st.y+.42
     b.box(0,high-.31,z,w,.748,.431,steel)
     b.box(0,st.y+.528,z,w,1.956,.366,steel)
     const count=transverse?12:14
@@ -154,7 +161,8 @@ function trainShed(st:Station,b:Batch,gl?:Batch){
 // Place each support on the centre line, clear of gates and the display cases.
 function hannoverCanopies(st:Station,b:Batch,gl?:Batch){
   const y=st.y+6.321
-  for(const z of islands(st)){
+  for(const q of st.groups)for(const at of islands(q)){
+    const z=q.annex+at
     const a=z>0?-38.817:-43.36,c=42.183,len=c-a,x=(a+c)/2
     b.box(x,y,z,len,.243,.728,iron)
     for(const k of [-1,1]){
@@ -169,7 +177,7 @@ function hannoverCanopies(st:Station,b:Batch,gl?:Batch){
       b.box(u,st.y+3.665,z,.237,5.323,.312,0x335c69)
       for(const k of [-1,1])b.beam([u,y-1.28,z],[u,y+.221,z+k*2.364],.142,iron)
     }
-    if(gl)for(let j=0;j<=21;j++)for(const k of [-1,1]){
+    if(gl)for(let j=0;j<=21;j+=q===st?1:3)for(const k of [-1,1]){
       const u=a+j*len/21
       b.beam([u,y+.04,z],[u,y+.421,z+k*2.457],.089,silver)
     }

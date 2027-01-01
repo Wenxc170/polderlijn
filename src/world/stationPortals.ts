@@ -49,28 +49,29 @@ function vestibule(b:Batch,d:Detail,x:number,y:number,z:number,width:number,a:nu
   })
 }
 
-// The Prussian and Saxon entrance halls face the Ring side by side. Six
-// longitudinal vaults span a compressed four-track island group.
+// The Prussian and Saxon entrance halls face the Ring side by side.
+// Keep all six longitudinal vaults when both track banks are in service.
 export function leipzigFront(st:Station,b:Batch,d?:Detail){
   const y=st.ground+.174,wall=st.y+8.92,a=pi*.5,stone=0xb69a7c,metal=0x526360
+  const mid=st.forecourt*.5,half=19.66+mid
   if(!d){
     for(let j=0;j<6;j++){
-      const z=(2*j-5)*19.66/6
+      const z=mid+(2*j-5)*half/6
       for(let i=0;i<6;i++){
-        const pt=(x:number,k:number):Pt=>[x,wall+2.39*Math.sin(k*pi/6),z+19.66/6*Math.cos(k*pi/6)]
+        const pt=(x:number,k:number):Pt=>[x,wall+half*.1175*Math.sin(k*pi/6),z+half/6*Math.cos(k*pi/6)]
         b.face(pt(-54,i),pt(54,i),pt(54,i+1),pt(-54,i+1),i===3?metal:0x8fa9ad)
       }
     }
-    for(const k of [-1,1])b.box(0,(y+wall)/2,k*19.66,108,wall-y,.44,metal,0,false)
+    for(const k of [-1,1])b.box(0,(y+wall)/2,mid+k*half,108,wall-y,.44,metal,0,false)
   }
-  b.box(-55.944,wall+.268,0,4.183,.54,39.406,metal)
-  b.box(-55.944,wall+.683,0,2.673,.314,38.691,0x93b9bd)
-  b.at(-61.391,y,0,a,()=>{
-    b.box(0,5.719,0,40.728,11.451,7.324,stone,0,false)
-    b.box(0,11.543,0,41.118,.404,7.743,sand)
-    b.box(0,11.871,0,40.711,.33,7.36,metal)
+  b.box(-55.944,wall+.268,mid,4.183,.54,39.406+2*mid,metal)
+  b.box(-55.944,wall+.683,mid,2.673,.314,38.691+2*mid,0x93b9bd)
+  b.at(-61.391,y,mid,a,()=>{
+    b.box(0,5.719,0,40.728+2*mid,11.451,7.324,stone,0,false)
+    b.box(0,11.543,0,41.118+2*mid,.404,7.743,sand)
+    b.box(0,11.871,0,40.711+2*mid,.33,7.36,metal)
     for(const k of [-1,1]){
-      const x=k*11.119,w=11.698
+      const x=k*(11.119+mid*.5),w=11.698
       b.box(x,7.731,.748,w,15.474,8.761,0xc4a585,0,false)
       b.box(x,15.596,.748,w+.557,.433,9.201,sand)
       b.box(x,15.924,.748,w+.166,.238,8.896,metal)
@@ -95,7 +96,7 @@ export function leipzigFront(st:Station,b:Batch,d?:Detail){
     }
     if(!d)return
     for(const j of [-1,1]){
-      const x=j*18.616
+      const x=j*(18.616+mid)
       b.box(x,6.31,.251,3.613,12.624,7.808,stone,0,false)
       b.box(x,12.684,.245,3.876,.267,8.151,sand)
       b.box(x,12.962,.243,3.738,.297,7.911,metal)
@@ -105,6 +106,14 @@ export function leipzigFront(st:Station,b:Batch,d?:Detail){
     }
     for(const k of [-1,1]){
       const z=k*3.674
+      if(mid)for(const side of [-1,1])for(const origin of [5.25,27.12]){
+        for(let i=0;i<5;i++){
+          const x=side*(origin+1.962*i)
+          b.box(x+.997*side,5.561,z,.217,10.851,.251,sand)
+          for(let j=0;j<3;j++)b.panel(x,1.854+j*3.122,z,1.135,2.204,glass,.243+.25*((i+j)%2))
+        }
+        for(let j=1;j<=3;j++)b.box(side*(origin+3.93),j*3.121+.225,z,9.859,.183,.297,sand)
+      }
       for(let i=-2;i<=2;i++)for(let j=0;j<3;j++)b.panel(i*1.986,1.854+j*3.122,z,1.135,2.204,glass,.237)
       for(let j=1;j<=3;j++)b.box(0,j*3.121+.225,z,10.561,.21,.297,sand)
     }
@@ -220,7 +229,7 @@ function cologneVaults(st:Station,b:Batch,d?:Detail){
   const bank=st.lower
   if(!bank?.annex)return
   const z=bank.annex,y=bank.y+7.851,w=10.533,rise=3.713
-  const start=-37.368,l=16.093,n=d?8:4
+  const start=-55.82,l=22.328,n=d?8:4
   for(let i=0;i<5;i++){
     const pt=(j:number,k:number):Pt=>{
       const u=2*j/n-1,v=2*k/n-1
@@ -251,7 +260,7 @@ function cologneVaults(st:Station,b:Batch,d?:Detail){
   for(const side of [-1,1]){
     const q=z+side*w,v=z+side*islands(bank).at(-1)!
     b.box(start+2.5*l,y,q,l*5,.304,.312,teal)
-    for(const x of [-33.612,-17.502,4.427,17.387,33.536]){
+    for(const x of [-49.452,-33.612,-17.502,11.164,33.536,49.452]){
       b.box(x,bank.y+4.339,v,.257,6.591,.246,teal)
       for(const k of [-1,1])b.beam([x,y-2.614,v],[x+2.876*k,y,q],.231,teal)
     }
@@ -286,9 +295,9 @@ export function cologneExtension(st:Station,b:Batch,d?:Detail){
   const y=st.ground,h=y+3.842,tip:Pt=[-17,h+14,-36.86]
   if(!d){
     const wall=st.y+8.996,r=19.391
-    const pt=(x:number,i:number):Pt=>[x,wall+r*.582*Math.sin(pi*i/14),r*Math.cos(pi*i/14)]
-    for(let i=0;i<14;i++)b.face(pt(-47.071,i),pt(47.071,i),pt(47.071,i+1),pt(-47.071,i+1),0x8aa9b1)
-    for(const k of [-1,1])b.box(0,(wall+y)*.5,k*r,94.142,wall-y,.382,teal,0,false)
+    const pt=(x:number,i:number):Pt=>[x,wall+r*.691*Math.sin(pi*i/14),r*Math.cos(pi*i/14)]
+    for(let i=0;i<14;i++)b.face(pt(-62.471,i),pt(62.471,i),pt(62.471,i+1),pt(-62.471,i+1),0x8aa9b1)
+    for(const k of [-1,1])b.box(0,(wall+y)*.5,k*r,124.942,wall-y,.382,teal,0,false)
   }
   cologneVaults(st,b,d)
   b.box(-9,y+1.967,-28.612,47,3.88,16.81,0x526369)

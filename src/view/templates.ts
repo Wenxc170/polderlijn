@@ -3,7 +3,7 @@ import {floors} from './sections.ts'
 import { climates, modes, type Climate } from '../core/weather.ts'
 import { type Simulation, Train, incidents, type Incident } from '../core/sim.ts'
 import { type Station } from '../core/network.ts'
-import { badges, type Experience, vistas } from '../core/experience.ts'
+import { badges, circuits, type Experience, vistas } from '../core/experience.ts'
 import { chinese, regionName } from '../world/geography.ts'
 import { icon, type Icon } from './icons.ts'
 import { almanac,destination,origin } from '../core/almanac.ts'
@@ -27,7 +27,7 @@ export function trainRow(t:Train,detail=true){
   return btn('ride-'+t.id,tag(t)+'<span class="subtext"><b>'+t.to.name+'</b><small>'+district(t)+' · '+t.model+' · '+t.from.name+'</small></span>'+(detail?'<small class="'+(t.delay>179?'late':'')+'">'+reason(t)+'</small>':'')+arrow,'row')
 }
 export function stationRow(s:Station){
-  const cn=s.tram?'轻轨车站 · 仅展示':(chinese[s.code]||regionName(s))+(s.tramLines?' · 轻轨换乘':'')
+  const cn=(chinese[s.code]||regionName(s))+(s.tramLines?' · 轻轨换乘':'')
   return btn('visit-'+s.code,'<i class="station-code">'+s.code+'</i><span class="subtext"><b>'+s.name+'</b><small>'+cn+'</small></span>'+arrow,'row')
 }
 const clean=(str:string)=>str.normalize('NFKD').replace(/[\u0300-\u036f'./\s-]/g,'').toLowerCase().replaceAll('ß','ss')
@@ -46,7 +46,7 @@ export function searchStations(sim:Simulation,query:string){
   const weight=(s:Station)=>{
     if(!q)return s.rank
     const a=stationMatch(s)
-    return (a.includes(q)?500:a.some(f=>f.startsWith(q))?20:0)+s.rank-(s.tram?24:0)
+    return (a.includes(q)?500:a.some(f=>f.startsWith(q))?20:0)+s.rank
   }
   list.sort((a,b)=>weight(b)-weight(a)||a.name.localeCompare(b.name))
   return list
@@ -82,11 +82,12 @@ export function searchRows(sim:Simulation,query:string,category:string){
 }
 
 export function trainSheet(sim:Simulation,t:Train){
-  const st=t.calling?t.from:t.next
+  const st=t.publicStop
   const entry=t.profile()&&almanac(sim.net).match(t)
   const info=sim.faultFor.get(t.link)
   const platform=t.calling?trackFor(sim,t.from,t):''
-  const status=t.calling?reason(t)+(platform?' · '+platform+' 道':''):reason(t)+' · '+t.kmh+' km/h'
+  const phase=t.status==='run'&&!t.hold&&!t.priority&&t.delay<60?t.motion:reason(t)
+  const status=t.calling?reason(t)+(platform?' · '+platform+' 道':''):phase+' · '+t.kmh+' km/h'
   const through=entry?.after.length?btn('print-'+entry.id,'沙盘至 '+t.to.name+' · 续往 '+destination(entry)+arrow,'continuation'):''
   const stops:number[]=[]
   for(let i=t.index;i>=0&&i<t.line.nodes.length;i+=t.dir)if(i===t.index?t.calling:t.calls(i))stops.push(i)
@@ -99,10 +100,23 @@ export function trainSheet(sim:Simulation,t:Train){
     return btn('visit-'+s.code,`<span class="track-dot"></span><b>${s.name}</b><small>${info}</small><time>${t.referenceAt(s,t.dir,visit)}</time>`,'stop'+(i===0?' first':''))
   }).join('')
   const action=(name:string,key:Icon,label:string)=>btn(name,icon(key,17)+label,'mini')
+  if(t.crossing&&entry){
+    const route=t.line.onward!,progress=100*(1-t.distanceToStop/(route.end-t.line.offset[route.index]))
+    return `<div class="ticket"><div>${tag(t)}<b>${stockLabel(t)}</b></div>
+      <h3>${t.headsign}</h3><div class="operator">${t.line.operator}</div>
+      <div><span>跨境续行 · ${status}</span><span>${t.stock.cars} 节</span></div></div>
+      <div class="equal travel">${action('follow','follow','跟车')}${action('seat','seat','靠窗')}${action('cab','cab','司机室')}</div>
+      ${section('驶出沙盘','距图界 '+(t.distanceToStop/192).toFixed(1)+' km')}
+      <div class="route-progress"><div style="width:${progress}%"></div></div>
+      ${section('境外停站',btn('print-'+entry.id,'完整时刻表'+arrow,'muted-button'))}
+      <div class="stops">${entry.after.map(s=>'<div class="stop"><span class="track-dot"></span><b>'+s.name+'</b><time>'+clock(s.a*60)+'</time></div>').join('')}</div>
+      <p class="subnote">列车已驶离 ${t.to.name}，将在沙盘边界淡出。境外到站时间按当地时刻显示。</p>`
+  }
   return `<div class="ticket"><div>${tag(t)}<b>${stockLabel(t)}</b></div>
     <h3>${t.to.name}</h3>${through}
     <div class="operator">${t.line.operator}${t.extra?' · 试乘':''}${t.line.note?' · '+t.line.note:''}</div>
     <div><span>${status}</span><span>${t.stock.cars} 节${t.stock.deck?' · 双层':''}</span></div></div>
+    ${t.signalDetail?'<p class="signal-note">'+icon('signal',16)+t.signalDetail+'</p>':''}
     <div class="equal travel">${action('follow','follow','跟车')}${action('seat','seat','靠窗')}${action('cab','cab','司机室')}</div>
     ${section(t.calling?'当前停靠':'下一站',t.calling&&sim.readyIn(t)>0?'发车倒计时 '+countTime(sim.readyIn(t)):'始发 '+t.origin.name)}
     ${btn('board-'+st.code,'<b>'+st.name+'</b><span>时刻表 '+arrow+'</span>','station-jump')}
@@ -116,12 +130,9 @@ export function trainSheet(sim:Simulation,t:Train){
     ${t.clock?'<p class="subnote">右列为图定发车时间，末站为到达时间。信号、限速和调度指令会影响实际到发。'+(t.floor.below?'当前位于下层站场。':'')+'</p>':t.profile()?'<p class="subnote">右列为'+(t.line.note?'周末':'工作日')+'参考时刻，末站显示到达时间。'+(t.extra?'试乘按站序运行，'+(t.extra.source==='joined'?'通过区间由现有线路拼接。':t.extra.source==='section'?'通过区间取自同走廊列车。':'采用现有交路。')+'实际到发受调度影响。':t.sleeper?'夜卧列车到达图内末站后结束本次运行。':'沙盘独立调度，折返后担当 '+t.numberIn(-t.dir)+'。')+'</p>':''}`
 }
 export function boardSheet(sim:Simulation,s:Station){
-  const heading=`<div class="board-head"><div><em>${s.code}</em><b>${s.tram?'轻轨车站 · 仅展示':chinese[s.code]||regionName(s)}</b></div>
+  const heading=`<div class="board-head"><div><em>${s.code}</em><b>${chinese[s.code]||regionName(s)}</b></div>
     <h3>${s.name}</h3><span>${s.lat.toFixed(3)}° N　${s.lon.toFixed(3)}° E</span></div>
-    <div class="equal station-tools">${mini('visit-'+s.code,icon('focus',15)+' 定位')}${mini('stand-'+s.code,icon('platform',15)+' 站台')}${s.tram?'':mini('plan-'+s.code,icon('ticket',15)+' 出发','on')}</div>`
-  if(s.tram)return heading+section('轻轨线路')+
-    `<p class="subnote"><b>${s.tramLines.split(' ').join(' · ')}</b></p>
-     <p class="subnote">本站保留站台和站牌，轻轨车辆不参与运行和调度。${s.streetStop?'':'铁路列车经此通过。'}</p>`
+    <div class="equal station-tools">${mini('visit-'+s.code,icon('focus',15)+' 定位')}${mini('stand-'+s.code,icon('platform',15)+' 站台')}${mini('plan-'+s.code,icon('ticket',15)+' 出发','on')}</div>`
   const entries=sim.board(s,9)
   const board=entries.map(r=>{
     const t=r.train,late=t.delay>179
@@ -138,7 +149,7 @@ export function boardSheet(sim:Simulation,s:Station){
   const late=observed(s)
   const scope=s.country==='DE'?'2026.09 · '+(states[s.state]||'德国')+' · 市郊及区域列车':
     s.country==='LU'?'2025 · 卢森堡全国终到':'2025 · 本站'+(s.country==='BE'?'国内列车':'')
-  return heading+`${s.tramLines?'<p class="subnote">换乘轻轨 '+s.tramLines+' · 仅展示车站</p>':''}
+  return heading+`${s.tramLines?'<p class="subnote">换乘轻轨 '+s.tramLines+'</p>':''}
     ${floors(s)?btn('section-'+s.code,icon('stairs',19)+' 车站分层<span>'+floors(s)!.length+' 层 · 查看剖面</span>'+arrow,'signal-link'):''}
     ${btn('control-'+s.code,icon('dispatch',19)+' 车站调度台<span>'+layout(s).tracks.length+' 股道 · 图定与联控</span>'+arrow,'signal-link')}
     ${s.edges.map(e=>sim.faultFor.get(e)).map(i=>i?btn('post-'+s.code,incidents[i.type][0]+' · '+i.link.other(s).name+' 方向'+arrow,'row restricted'):'').join('')}
@@ -265,8 +276,24 @@ export function stampArt(i:number,ink:string,where='NL',mark?:number){
   ][mark??[0,1,2,3,4,5,10,13,2,8,0,6,0,8,1,5,6,4,7,3,8,4,9,10,10,14,14,11,12,5,8,11,12,8,13][i]??i%6]
   return `<svg class="seal" viewBox="0 0 60 60" fill="none" stroke="${ink}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="30" cy="30" r="25"/>${dots}<path d="${path}"/><text x="30" y="51" font-family="Arial" font-size="6" font-weight="bold" text-anchor="middle" fill="${ink}" stroke="none">${where} ${pad(i+1)}</text></svg>`
 }
-export function viewsSheet(exp:Experience,book=false,country='all'){
+export function viewsSheet(exp:Experience,tab='sights',country='all'){
   const b=exp.book,net=exp.sim.net
+  const head=`<div class="stats-caption"><b>${b.visited.length} / ${net.stations.length} 站</b><span>乘车 ${(b.meters/1000).toFixed(1)} km</span></div>
+    <div class="tabs">
+      ${btn('sights','风景戳 '+b.spots.length+'/'+vistas.length,tab==='sights'?'checked':'')}
+      ${circuits.length?btn('circuits',icon('line',15)+' 主题巡游',tab==='circuits'?'checked':''):''}
+      ${btn('passport','纪念章 '+b.earned.length+'/'+badges.length,tab==='passport'?'checked':'')}
+    </div>`
+  if(tab==='circuits')return head+'<p class="subnote">选一条路线出发。每处风景停留约 16 秒，拖动画面即可退出。</p>'+
+    circuits.map(({title,via,ink,order},i)=>{
+      const seen=order.filter(k=>b.spots.includes(k)).length
+      const rail=order.map(k=>'<i class="'+(b.spots.includes(k)?'collected':'')+'"></i>').join('')
+      return btn('circuit-'+i,`<span class="tour-line"><b>${title}</b><small>${via}</small>
+        <span class="tour-strip"><em>${rail}</em>${seen} / ${order.length} 景</span></span>
+        <span class="go">${icon('play',17)}</span>`,'itinerary','style="--ink:'+ink+'" aria-label="开始巡游 · '+title+'"')
+    }).join('')
+  if(tab==='passport')return head+'<p class="subnote">旅行记录保存在当前浏览器。</p>'+
+    badges.map(([id,n,text],i)=>'<div class="row vista">'+stampArt(i,b.earned.includes(id)?'#b66436':'#a3b2ba',germany?'EUR':benelux?'BXL':'NL')+'<span class="subtext"><b>'+n+'</b><small>'+text+'</small></span>'+(b.earned.includes(id)?icon('check',18):'')+'</div>').join('')
   const available=new Set<string>(['all',...vistas.map(v=>net.byCode[v.code].country)])
   const filter=benelux?'<div class="countries">'+Object.entries({all:'全部',...countries}).filter(([id])=>available.has(id)).map(([id,s])=>btn('country-'+id,s,country===id?'on':'')).join('')+'</div>':''
   const spotList=vistas.map((v,i)=>{
@@ -276,11 +303,7 @@ export function viewsSheet(exp:Experience,book=false,country='all'){
     const ink=['#923526','#447445','#265084','#887033','#a95736','#395767'][i%6]
     return btn('vista-'+i,stampArt(i,seen?ink:'#99a7af',where,v.mark)+'<span class="subtext"><b>'+v.title+'</b><small>'+net.byCode[v.code].name+' · '+clock(Math.round(v.hour*3600))+'</small><small>'+v.detail+'</small></span>'+(seen?icon('check',16):arrow),'row vista')
   }).join('')
-  const badgesList=badges.map(([id,n,text],i)=>'<div class="row vista">'+stampArt(i,b.earned.includes(id)?'#b66436':'#a3b2ba',germany?'EUR':benelux?'BXL':'NL')+'<span class="subtext"><b>'+n+'</b><small>'+text+'</small></span>'+(b.earned.includes(id)?icon('check',18):'')+'</div>').join('')
-  return `<div class="stats-caption"><b>${b.visited.length} / ${net.stations.length} 站</b><span>乘车 ${(b.meters/1000).toFixed(1)} km</span></div>
-  <div class="tabs">${btn('sights','风景戳 '+b.spots.length+'/'+vistas.length,book?'':'checked')}${btn('passport','纪念章 '+b.earned.length+'/'+badges.length,book?'checked':'')}</div>
-  ${book?'':filter+btn('tour',icon('play',14)+' 自动巡游','primary')}
-  <p class="subnote">${book?'旅行记录保存在当前浏览器。':'点选一处风景，镜头、时间和天气会一起切换。'}</p>
-  ${book?badgesList:spotList}`
+  return head+filter+btn('tour',icon('play',14)+' 自动巡游','primary')+
+    '<p class="subnote">点选一处风景，镜头、时间和天气会一起切换。</p>'+spotList
 }
 

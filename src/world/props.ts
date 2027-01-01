@@ -49,11 +49,16 @@ function stoppingDistance(t:number,m:Moving,stop:Stop){
 }
 export class Props {
   pool=new Map<string,Instances>()
+  // Coordinates belong to the actual fixture on this deck. Unbuilt
+  // lamps and clipped platforms must never leave a halo in mid-air.
+  bulbs:number[]=[]
+  bulb(x:number,y:number,z:number,r=7.6){this.bulbs.push(x,y,z,r)}
   private levels:{mesh:T.InstancedMesh,high:T.BufferGeometry,low:T.BufferGeometry}[]=[]
   moving=new Map<string,{geo:T.BufferGeometry;items:Moving[];mesh?:T.InstancedMesh}>()
   wheels:{objet:T.Object3D;speed:number;init:number}[]=[]
   updates:((sim:Simulation)=>void)[]=[]
   indoor:T.Object3D[]=[]
+  departures?:T.Texture
   root:T.Group
   rng:Rng
   stands?:(key:string,x:number,z:number,w:number,d:number,a:number)=>boolean
@@ -71,6 +76,7 @@ export class Props {
       this.pool.set(key,bucket)
     }
     bucket.put(x,y,z,angle,s,h,d)
+    if(key==='lamp')this.bulb(x,y+4.22*h,z,8.7)
   }
   animate(key:string,make:Shape,start:number,end:number,across:number,rise:number,angle:number,speed:number,offset:number,sway=0,foot=false,stop?:Stop){
     if(!this.moving.has(key))this.moving.set(key,{geo:prefab(key,make),items:[]})

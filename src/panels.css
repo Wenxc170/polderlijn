@@ -56,6 +56,8 @@
 .ticket>div,.board-head>div{display:flex;align-items:center;gap:8px;font-size:12px;color:#d9e6fa}
 .ticket>div:last-child{justify-content:space-between;letter-spacing:.2px}
 .ticket .operator{margin:-2px 0 12px;color:#ffda67;font-weight:600}
+.signal-note{display:flex;align-items:center;gap:7px;margin:0 0 10px;padding:9px 11px;border-radius:9px;background:#fff2cc;color:#683e07;font-size:12px;line-height:1.5;font-weight:600}
+.signal-note svg{flex:none}
 .paper{border-radius:11px;padding:11px 15px;margin-bottom:12px;background:linear-gradient(110deg,#ffce38,#ffdd77);color:var(--ink);font-variant-numeric:tabular-nums}
 .paper>div,.pager{display:flex;align-items:center;justify-content:space-between;font-size:12px}
 .paper>div:first-child{border-bottom:1px dashed #2136595e;min-height:27px;padding-bottom:6px;letter-spacing:.3px}
@@ -254,3 +256,16 @@ body[data-panel=train] #info,body[data-panel=search] #info,body[data-panel=stati
 
 
 
+.travelbook .tabs button{gap:4px;white-space:nowrap}
+.itinerary{width:100%;border:1px solid #dfe6ee;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;text-align:left;margin-bottom:8px;gap:10px}
+.itinerary:hover,.itinerary:focus-visible{background:#fff;border-color:var(--ink)}
+.itinerary .tour-line{min-width:0;display:grid;gap:5px;flex:1}
+.itinerary b{font-size:15px;color:var(--navy);font-weight:750}
+.itinerary small{font-size:11.5px;line-height:1.45;color:#556b85}
+.itinerary .go{flex:0 0 33px;display:grid;place-items:center;height:33px;background:var(--ink);color:#fff;border-radius:100%;padding-left:2px}
+.tour-strip{font-size:11px;font-variant-numeric:tabular-nums;color:var(--ink);display:flex;align-items:center;gap:12px;white-space:nowrap;font-weight:700}
+.tour-strip em{display:flex;justify-content:space-between;position:relative;flex:1;max-width:160px;align-items:center}
+.tour-strip em:before{content:"";position:absolute;height:2px;background:currentColor;inset:calc(50% - 1px) 3px auto}
+.tour-strip i{border:2px solid currentColor;background:white;height:8px;width:8px;position:relative;border-radius:50%}
+.tour-strip i.collected{background:var(--ink)}
+@media(max-width:390px){.travelbook .tabs button svg{display:none}.travelbook .tabs button{font-size:11px}}

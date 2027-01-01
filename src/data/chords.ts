@@ -10,5 +10,6 @@ export const chords:Record<string,[string,string]>={
   DKKDT:['DKKTR','DKKBH'], DKKHR:['DKKW','DKKER'], DMRO:['QJ133','DMRA'],
   DAH:['BREG','DKASZ'], DESIE:['DERUD','DESW'], DEBRW:['DZD3B7','DEOLS'],
   BLVR:['BFMN','BFFM'], BFBNL:['BFZA','BLEM'], BFGSP:['BFKR','BFUGE'],
-  BLVRS:['BLBQ','BLVR'], ASS:['ZD','ASDL']
+  BLVRS:['BLBQ','BLVR'], ASS:['ZD','ASDL'],
+  DRAP:['DRR','DRLT'] // Appenweier north curve to Kehl
 }

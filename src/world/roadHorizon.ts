@@ -145,7 +145,7 @@ export class RoadHorizon {
   }
   update(parent:T.Group,net:Network,geo:Geography,rig:CameraRig,districts:StationDistricts,grid:Grid<Tile>,frame:number){
     const c=rig.center,d=rig.distance
-    if(d<2660){
+    if(!rig.section&&d<2660){
       const radius=Math.min(2540,Math.max(rig.eyeLevel?1390:1030,d*1.25))
       const u=this.mat.uniforms
       u.center.value.set(c.x,c.z);u.zoom.value=d;u.radius.value=radius

@@ -3,7 +3,9 @@ import type {Network,Station} from '../core/network.ts'
 import type {Geography} from './geography.ts'
 import type {Props} from './props.ts'
 import {streetsAt} from './roadPlan.ts'
+import {onLandmark,reservedSite} from './sightSites.ts'
 import {streetExtent} from './streetPlan.ts'
+import {ordinaryStation} from '../core/stationDesign.ts'
 
 type StreetPlan=Required<Pick<Props,'plot'|'roadRange'|'connects'>> & {
   exits:{u:number,z:number}[], freePlot:(x:number,z:number,r:number)=>boolean
@@ -31,14 +33,25 @@ export function districtStreets(net:Network,geo:Geography,st:Station):StreetPlan
       }
     }
   }
+  // A landmark may extend beyond the halfway line between stations.
+  // Keep its approach free even when the adjacent district loads first.
+  const protectedSites:Station[]=[]
   const freePlot=(x:number,z:number,r:number)=>{
+    if(protectedSites.length){
+      const p=st.local(x,z)
+      for(const site of protectedSites){
+        const {u,v}=site.coords(p.x,p.z)
+        if(onLandmark(site.code,u,v,r))return false
+      }
+    }
     let clear=true
     paving.visit(x,z,r+9,q=>{if((q.x-x)**2+(q.z-z)**2<(r+5.42)**2+10)clear=false})
     return clear
   }
+  const constrained=st.country==='DE'||!!ordinaryStation(st)
   const plot:StreetPlan['plot']=(x,z,r)=>{
     const w=st.local(x,z)
-    if(st.country==='DE'){
+    if(constrained){
       if(neighbours.some(n=>(n.x-x)**2+(n.z-z)**2<(Math.hypot(x,z)+2*r)**2))return false
       if(r>6){
         for(const k of [-1,1])for(const v of [-1,1]){
@@ -54,6 +67,7 @@ export function districtStreets(net:Network,geo:Geography,st:Station):StreetPlan
     if(st===q||dist2(st,q)>375**2)return
     const {u,v}=st.coords(q.x,q.z)
     neighbours.push({x:u,z:v})
+    if(reservedSite(q.code))protectedSites.push(q)
   })
   const roadRange:StreetPlan['roadRange']=(start,end,z,angle,r)=>{
     let [lo,hi]=streetExtent(net,geo,st,start,end,z,angle,r)

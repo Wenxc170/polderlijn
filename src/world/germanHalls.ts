@@ -14,13 +14,14 @@ import {badenStation,badenHall} from './baden.ts'
 import {leipzigFront,nurembergFront,cologneExtension} from './stationPortals.ts'
 import { berlinDeck,berlinAtrium } from './berlin.ts'
 import {northernHall,northernStation} from './northernHalls.ts'
+import {westHall,westBuilding,hamburgDeck} from './hubHalls.ts'
 export { berlinTief } from './berlin.ts'
 
 // Local x runs down the tracks. The public hall on the second track group
 // is built only once, in the frame of the main building.
 const iron=0x3e535b, zinc=0x82959e, pearl=0xe4e4d8, bronze=0x4d7774, glass=0x396071, limestone=0xe6cca4
 const pi=Math.PI
-export const germanSheds=new Set('DBHBF DFF DMH DLL DTS DHHB DKK DDH DHB DFFLF DBFRI DBALE DBHF DBZOO DAK DFK DHH DKD DNN DRK D02628'.split(' '))
+export const germanSheds=new Set('DADF DBHBF DFF DMH DLL DTS DHHB DKK DDH DHB DFFLF DBFRI DBALE DBHF DBZOO DAK DFK DHH DKD DNN DRK D02628'.split(' '))
 
 export function badge(p:Props,x:number,y:number,z:number,w:number,angle=0){
   const logo=labelTexture(192,136,g=>{
@@ -133,8 +134,8 @@ function berlin(st:Station,b:Batch,gl:Batch,p:Props,board:ReturnType<typeof labe
   berlinDeck(b,deck,r)
   berlinAtrium(st,b,gl,p,board)
   for(const k of [-1,1]){
-    b.box(0,deck-.479,k*(r+.34),118,.518,.31,pearl)
-    for(const side of [-1,1])sideWall(b,gl,side*35.06,deck-1.3,k*r,43.88,h-deck+1.3,c)
+    b.box(0,deck-.479,k*(r+.34),132,.518,.31,pearl)
+    for(const side of [-1,1])sideWall(b,gl,side*39.56,deck-1.3,k*r,52.88,h-deck+1.3,c)
     b.box(0,h,k*r,26.41,.28,.34,c)
     for(let j=-5;j<=5;j++){
       if(Math.abs(j)<=1)continue
@@ -142,12 +143,12 @@ function berlin(st:Station,b:Batch,gl:Batch,p:Props,board:ReturnType<typeof labe
       b.beam([10*j,y+1.03,13.66*k],[10*j+2.664,deck-1.16,13.66*k],.5,c)
     }
   }
-  barrel(b,gl,-56.96,56.96,0,h,r,7.38,c,'pv')
+  barrel(b,gl,-66.17,66.17,0,h,r,8.43,c,'pv')
   // Two bridge buildings, with a glazed gap through the centre.
-  const crown=deck+17.86,finish=crown+9.74
+  const crown=deck+19.87,finish=crown+11.74
   for(const k of [-1,1]){
     const x=k*17.94
-    curtain(b,x,crown,0,9.475,9.74,67.2,4,0x39606b,0x96afb4)
+    curtain(b,x,crown,0,9.475,11.74,67.2,5,0x39606b,0x96afb4)
     b.box(x,crown-.188,0,9.884,.64,67.42,0x516d74)
     b.box(x,finish+.54,0,6.719,.718,56.82,iron)
     for(const side of [-1,1]){
@@ -440,18 +441,21 @@ function through(st:Station,b:Batch,gl:Batch,p:Props){
   const stadts=st.code.startsWith('DB')||st.code==='DFFLF'
   const y=st.ground,wall=st.y+(hamburg?10.84:8.996),r=st.lanes.length===4?19.391:9.36
   const tone=hamburg?0x455653:koeln?0x5d7e80:stadts?0x456474:0x647481
-  const middle=dresden?r*.57:r,span=st.code==='DFFLF'?56:hamburg?51:47.071
-  barrel(b,gl,-span,span,0,wall,middle,middle*(hamburg?.691:koeln?.582:stadts?.405:.52),tone,dresden?'white':stadts?'city':'heritage')
+  // Hamburg's single steel train shed spans both mainline banks, with
+  // the clock pavilions on the outer walls and the Wandelhalle across it.
+  const centre=hamburg?st.forecourt*.5:0
+  const middle=dresden?r*.57:r+centre,span=st.code==='DFFLF'?56:hamburg?51:koeln?62.471:47.071
+  barrel(b,gl,-span,span,centre,wall,middle,middle*(hamburg?centre?.445:.691:koeln?.691:stadts?.405:.52),tone,dresden?'white':stadts?'city':'heritage')
   for(const s of [-1,1]){
-    sideWall(b,gl,0,st.y-.308,s*r,2*span,wall-st.y+.308,tone)
+    sideWall(b,gl,0,st.y-.308,centre+s*(r+centre),2*span,wall-st.y+.308,tone)
     if(dresden)barrel(b,gl,-span,span,s*(r+middle)*.5,wall,(r-middle)*.5,2.61,tone,'white')
     if(koeln){
       // Tie secondary trusses into the same rib nodes as the barrel.
-      const phi=2*Math.atan(.582),rad=r/Math.sin(phi)
+      const phi=2*Math.atan(.691),rad=r/Math.sin(phi)
       for(let j=1;j<15;j++){
         if(j%3===0)continue
         const x=span*(2*j/15-1)
-        const chord=(i:number,h:number):Pt=>[x,wall+r*.582-rad+(rad-h)*Math.cos(phi*i/11),s*(rad-h)*Math.sin(phi*i/11)]
+        const chord=(i:number,h:number):Pt=>[x,wall+r*.691-rad+(rad-h)*Math.cos(phi*i/11),s*(rad-h)*Math.sin(phi*i/11)]
         for(const [i,k] of [[0,4],[4,8],[8,11]]){
           const a=chord(i,.956),q=chord(k,.956)
           b.beam(a,q,.234,tone)
@@ -461,7 +465,7 @@ function through(st:Station,b:Batch,gl:Batch,p:Props){
       }
     }
     if(hamburg){
-      const z=24.13*s
+      const z=centre+(24.13+centre)*s
       cornice(b,0,y,z,89.796,8.714,9.886,0xab856a,bronze)
       b.at(0,y,z+s*4.405,s>0?0:pi,()=>{
         openings(b,87.02,22,.62,.02,6.405,limestone,true)
@@ -493,11 +497,27 @@ function through(st:Station,b:Batch,gl:Batch,p:Props){
           for(const k of [-1,1])b.box(s*(span+.74),wall+dy,k*w,1.493,.241,.241,tone)
         }
       }
-      badge(p,x,wall+6.323,0,5.129,theta)
-      lettering(p,koeln?'KÖLN HAUPTBAHNHOF':'HAMBURG HBF',x,wall+2.591,0,24.356,2.741,theta)
+      badge(p,x,wall+6.323,centre,5.129,theta)
+      lettering(p,koeln?'KÖLN HAUPTBAHNHOF':'HAMBURG HBF',x,wall+2.591,centre,24.356,2.741,theta)
     }
   }
-  if(hamburg)return
+  if(hamburg)return hamburgDeck(st,b,{p,gl,badge,clock})
+  if(st.code==='DBHF'&&st.wing){
+    const offset=st.wing.annex
+    barrel(b,gl,-span,span,offset,wall,r,r*.405,tone,'city')
+    sideWall(b,gl,0,st.y-.308,offset+r,2*span,wall-st.y+.308,tone)
+    for(const dir of [-1,1]){
+      const angle=-dir*pi/2
+      b.box(dir*span,wall+2.77,offset,.265,2.934,22.04,0x12345b)
+      lettering(p,'Berlin Ostbahnhof',dir*(span+.16),wall+2.77,offset,19.43,2.217,angle)
+      badge(p,dir*(span+.133),wall+2.486,0,4.835,angle)
+    }
+    for(let i=-5;i<=5;i++){
+      const x=i*8.33
+      b.box(x,st.y+3.472,offset*.5,.683,10.962,.631,iron)
+      for(const dir of [-1,1])b.beam([x,wall-3.37,offset*.5],[x,wall-.13,offset*.5+dir*2.739],.229,tone)
+    }
+  }
   if(stadts){
     const z=-r-5.287
     curtain(b,0,y,z,52.62,st.y-y+7.147,9.96,3,0x456878,0x73898b)
@@ -591,10 +611,35 @@ function harzStation(st:Station,b:Batch,p:Props){
   clock(p,-16.97,y+12.346,z+5.998,2.338)
 }
 
+// A single-storey entrance below the Ringbahn. The distant silhouette
+// and the detailed building must both fit under the upper deck.
+export function ringEntrance(st:Station,b:Batch,p?:Props){
+  // Leave the crossing platform's two flights and the landing unobstructed.
+  const x=st.code==='DBSGR'?0:-18.621
+  const y=st.ground+.14,z=st.lanes.length===4?-25.4:-15.22
+  b.box(x,y+2.174,z,28.44,4.461,7.89,glass,.242)
+  b.box(x,y+4.537,z,30.42,.457,9.31,pearl)
+  b.box(x,y+4.828,z,29.23,.229,8.663,0x738b59)
+  for(const k of [-1,1]){
+    b.box(x+k*11.82,y+2.188,z,5.44,4.441,8.211,0x984936)
+    b.box(x,y+3.679,z+k*4.536,18.456,.716,1.438,0x113873)
+    for(let i=-3;i<=3;i++)b.box(x+i*2.81,y+1.7,z+k*3.991,.151,3.496,.172,pearl)
+    if(!p)continue
+    for(const i of [-1,1])b.box(x+i*3.07,y+1.499,z+k*4.042,3.314,3.021,.237,iron)
+    badge(p,x-6.463*k,y+2.461,z+k*4.206,1.648,k<0?pi:0)
+    const logo=labelTexture(128,128,g=>{
+      g.fillStyle='#159057';g.beginPath();g.arc(64,64,63,0,pi*2);g.fill()
+      g.fillStyle='#fff';g.font='bold 109px Arial';g.textAlign='center';g.fillText('S',64,103)
+    })
+    placard(p.root,logo,x+6.652*k,y+2.454,z+k*4.191,1.94,1.94,k<0?pi:0)
+    b.box(x,y+3.282,z+k*4.628,17.63,.116,.239,0xffedc1,-.826)
+  }
+}
 function local(st:Station,b:Batch,p:Props){
+  if(st.lower?.deck===3)return ringEntrance(st,b,p)
   const plan=germanStation(st)
   if(plan)return germanHall(st,b,plan,p,badge,clock)
-  const y=st.ground+.13,big=st.lanes.length===4,z=big?-26.116:-14.567
+  const y=st.ground+.13,big=st.lanes.length===4,z=st.rearAnnex+(big?-26.116:-14.567)
   const brick=['HH','SH','MV','NI','HB','BB','NW'].includes(st.state)
   const col=brick?p.rng.pick([0xaa5c42,0x9c5238,0xbd7555]):p.rng.pick([0xd6b189,0xe3ca9e,0xd1ac91,0xb88461])
   const roof=p.rng.pick([0x614b42,0x7d4335,0x485362,0x99533c])
@@ -650,9 +695,62 @@ function local(st:Station,b:Batch,p:Props){
   if(big)clock(p,0,y+8.58,face+.388,2.45)
   else badge(p,0,y+5.62,face+.391,2.581)
 }
+// Dammtor has one glazed train shed spanning the S-Bahn and mainline
+// banks. Its long walls and entrance bays are outside both rail fans.
+export function dammtor(st:Station,b:Batch,gl?:Batch,p?:Props){
+  const sand=0xd6bf9b,bronze=0x416061,light=0xeadcc2
+  const y=st.y,h=9.865,r=30.296,mid=10.636
+  if(gl)barrel(b,gl,-46.7,46.7,mid,y+h,r,11.764,bronze,'city')
+  else for(let j=-6;j<6;j++){
+    const at=(i:number,x:number):Pt=>[x,y+h+11.764*(1-(i/6)**2),mid+r*i/6]
+    b.face(at(j,-46.7),at(j,46.7),at(j+1,46.7),at(j+1,-46.7),j%4?0x688d9a:0x506970)
+  }
+  for(const k of [-1,1]){
+    const z=mid+r*k,a=k<0?Math.PI:0
+    b.box(0,y+h,z,95,.687,.82,bronze)
+    b.box(0,y+.274,z,94.5,1.639,1.362,sand)
+    for(let j=-6;j<=6;j++){
+      const x=7.171*j
+      if(Math.abs(j)>1){
+        b.box(x,st.ground+2.976,z,7.174,6.151,1.205,sand)
+        b.box(x,y+4.69,z,6.819,8.227,.317,0x476575,.263)
+        b.box(x,y-.522,z+.633*k,6.327,.461,.294,light)
+        if(gl)for(let i=-2;i<=2;i++){
+          b.box(x+.972*i,y+5.113,z+k*.211,.118,8.826,.261,bronze)
+          b.box(x+1.219*i,st.ground+2.774,z+k*.617,1.074,3.725,.164,0x374a4e,.153)
+        }
+        if(gl)for(const j of [3.561,6.887,8.98])b.box(x,y+j,z+.163*k,6.817,.173,.266,bronze)
+      }
+      b.box(x+3.518,y+4.993,z,.819,10.337,1.017,sand)
+      b.box(x+3.518,y+h-.177,z,1.287,.741,1.323,light)
+    }
+    b.box(-46.645,y+4.883,z,.808,10.144,1.033,sand)
+    b.box(0,y+6.368,z,21.67,12.517,1.697,sand)
+    b.box(0,y+5.722,z+k*.887,17.896,10.93,.42,bronze)
+    for(let j=-5;j<=5;j++)b.box(j*1.488,y+6.897,z+k*1.126,.142,7.951,.128,0xa5b1a3)
+    for(const j of [-1,1]){
+      const x=10.78*j
+      b.box(x,st.ground+9.218,z+k*.416,2.785,18.493,3.83,sand)
+      b.box(x,y+12.049,z+k*.443,3.195,.756,4.151,light)
+      b.at(x,0,z,pi/4,()=>b.cylinder(0,y+13.927,0,2.626,3.385,bronze,.09,4))
+      b.orb(x,y+15.741,z,.269,.556,.266,0xc49941,6,4)
+    }
+    b.box(0,y+12.496,z+k*.214,21.332,.594,2.684,light)
+    b.box(0,y+2.385,z+k*1.244,18.343,2.377,.458,0x224052)
+    b.box(0,st.ground+5.543,z+k*2.264,19.961,.473,4.918,bronze)
+    if(p){
+      clock(p,0,y+7.728,z+k*1.355,4.022,a)
+      lettering(p,'HAMBURG DAMMTOR',0,y+2.412,z+k*1.514,17.483,1.797,a)
+      for(let j=-2;j<=2;j++)b.box(j*4.171,st.ground+2.622,z+k*1.632,.351,5.325,.432,bronze)
+    }
+  }
+}
+
 export function railwayHall(st:Station,b:Batch,gl:Batch,p:Props,board:ReturnType<typeof labelTexture>){
   if(st.country!=='DE')return false
-  if(st.code==='DBHBF')berlin(st,b,gl,p,board)
+  if(st.code==='DADF')dammtor(st,b,gl,p)
+  else if(st.code==='DBHBF')berlin(st,b,gl,p,board)
+  else if(westHall(st))westBuilding(st,b,{p,gl,clock,badge})
   else if(badenStation(st))badenHall(st,b,{p,gl,clock,badge,lettering})
   else if(st.code==='DNN'&&st.wing)nurembergFront(st,b,{p,gl,clock,badge,lettering})
   else if(st.code==='DTS')stuttgart(st,b,gl,p,board,badge)

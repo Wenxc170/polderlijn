@@ -1,6 +1,7 @@
 import {frontage as streetLayout} from './streetPlan.ts'
 import {TAU,Rng,terrain} from '../core/math.ts'
 import type {Network, Station} from '../core/network.ts'
+import {ordinaryStation} from '../core/stationDesign.ts'
 import type {Geography} from './geography.ts'
 import {regionAt} from './geography.ts'
 import {Batch, type Pt} from './kit.ts'
@@ -8,6 +9,7 @@ import type {Props} from './props.ts'
 import {church,cityRow} from './architecture.ts'
 import {street,water,archBridge} from './streets.ts'
 import {frontage, type Style} from './maisons.ts'
+import {borderInterchange,borderSquare} from './borderSquares.ts'
 import {tramway} from './trams.ts'
 import {atomium,belfry} from './flemish.ts'
 import {belval,clervaux,pfaffenthal,vines} from './luxembourg.ts'
@@ -86,6 +88,7 @@ function plaza(st:Station,b:Batch,w:Batch,p:Props,z:number,square:boolean){
       const x=s*(k*9.26+6.17)
       if(s<0&&k===1&&square)continue
       const z0=z+(square?-6.017:2.621)
+      if(ordinaryStation(st)&&!p.plot!(x,z0,3.15))continue
       b.box(x,y+.516,z0,5.253,.865,1.266,granit)
       for(let i=-2;i<=2;i++){
         p.shrub(x+i,y+.681,z0,r.range(.817,1.162))
@@ -107,7 +110,7 @@ function garden(st:Station,p:Props,net:Network,geo:Geography,high:boolean){
   const r=new Rng(st.code+'garden')
   for(let i=0;i<(high?213:st.urban?83:126);i++){
     const z=r.range(st.urban?99:61,159)*r.pick([1,-1]),x=r.range(-157,147)
-    if(st.code==='LUX'&&z>0&&z<111&&Math.abs(x)<37)continue
+    if(st.code==='LUX'&&z>0&&z<111+st.forecourt&&Math.abs(x)<37)continue
     if(z<0&&(st.code==='LCLV'&&Math.hypot(x+11,z+73)<46||st.code==='LWB'&&z>-90&&Math.abs(x)<84))continue
     if(z<0&&(st.code==='BFNR'||st.code==='BFCR'||st.code==='BNDT'||st.code==='FTH'&&z>-116))continue
     const u=st.local(x,z)
@@ -127,7 +130,7 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
   if(code==='LPFK')return pfaffenthal(st,b,glass,p,w)
   if(code==='BFLV')leuven(b,y,glass,p,st.forecourt)
   if(capital)cityDoors(st,b,p)
-  if(code==='LUX')rotundas(b,y,p)
+  if(code==='LUX')rotundas(b,y,p,st.forecourt)
   if(code==='BFMS')mons(b,y,glass,p)
   const closeWaterway=code==='BFR'||code==='BFGSP'||code==='BFM'||code==='BFDR'||code==='BFCR'
   const oldTown=closeWaterway&&code!=='BFCR'||code==='BFN'||code==='BFBCL'||code==='BFLV'
@@ -138,15 +141,21 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
       b.box(0,y-.074,k*21.28,112,.347,3.47,0xbdb6a0)
       b.box(k*53.85,y-.074,0,4.42,.347,39.26,0xbdb6a0)
     }
-  }else if(!st.tunnel)b.box(0,y-.074,0,big?112:93,.347,big?liege?63:46:28,0xbdb6a0)
-  if(big)b.box(-4,y-.084,rear*.5-6.767,104,.361,-rear-26.91,0xbaab99)
-  else b.box(-4,y-.078,-19.089,57,.348,11.758,0xb9af96)
+  }else if(!st.tunnel&&!ordinaryStation(st))b.box(0,y-.074,0,big?112:93,.347,big?liege?63:46:28,0xbdb6a0)
+  if(!ordinaryStation(st)){
+    if(big)b.box(-4,y-.084,rear*.5-6.767,104,.361,-rear-26.91,0xbaab99)
+    else b.box(-4,y-.078,-19.089,57,.348,11.758,0xb9af96)
+  }
   street(b,p,-reach,reach,road,y,0,true,city)
-  street(b,p,-reach,reach,rear,y,0,fl,city)
+  const border=borderInterchange(st)
+  if(code!=='XCHBS')street(b,p,-reach,reach,rear,y,0,fl,city)
+  if(border)borderSquare(st,b,p,glass)
   const extra=tramway(st,b,glass,p,road+12.994)
   const center=road+extra+16.362
   const canal=closeWaterway&&waterway(b,w,p,center+1.437,y)
-  if(!canal)plaza(st,b,w,p,center,city)
+  // The fountain and raised beds need the entire rectangle, including
+  // the corners. Leave an open garden at a junction or on a steep bank.
+  if(!canal)plaza(st,b,w,p,center,city&&(!ordinaryStation(st)||[-42,-21,0,21,42].every(x=>p.plot!(x,center,13.91))))
   const span=city?14:8
   for(let i=-span;i<=span;i++){
     const x=i*9.733+1.186
@@ -156,9 +165,9 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
       p.lamp(x-3.035,y+.167,road+5.711)
     }
     if(Math.abs(x)>45||!big&&Math.abs(x)>11.21)p.tree(x-.73,y+.162,road-5.641,r.range(4.371,7.614),'park')
-    if(Math.abs(x)>(liege||code==='BFN'?42:25))p.tree(x,y+.171,rear+5.613,r.range(5.15,8.41),avenue)
-    p.lamp(x+3.21,y+.189,rear-5.827,Math.PI)
-    p.person(x+.59,y+.231,rear-5.942,r.next()*TAU)
+    if(!border&&Math.abs(x)>(liege||code==='BFN'?42:25))p.tree(x,y+.171,rear+5.613,r.range(5.15,8.41),avenue)
+    if(!border)p.lamp(x+3.21,y+.189,rear-5.827,Math.PI)
+    if(!border)p.person(x+.59,y+.231,rear-5.942,r.next()*TAU)
     if(i%2===0||city)p.person(x+1.572,y+.231,road-5.264,r.next()*TAU)
     if(city&&Math.abs(x)<125&&Math.abs(x)>54)p.tree(x,y,center+12.1,r.range(4.567,9.605),i%4?'park':'pink')
   }
@@ -172,7 +181,11 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
     if(code==='BFR')belfry(b,y,p)
     if(tower)atomium(b,y,p)
     const hill=code==='BFNR'||code==='BFCR'
-    if(capital){
+    if(border){
+      // Keep both ends of the short local lines open. An arcade borders
+      // the square, with a gap opposite the station for the central walk.
+      for(const x of [-127.661,32.12])frontage(p,first,x,-100.32,y,13,0,8.05)
+    }else if(capital){
       // A gap in the block opposite the civic entrance also gives a view
       // of the clock and signs from the station's second approach road.
       const central=code==='BFBCL',x=central?3:0
@@ -194,7 +207,9 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
       else frontage(p,first,square?6.14:-38.44,streetZ,y,square?7:13)
       frontage(p,style,57.98,streetZ,y,11)
     }
-    if(code==='BFNR')citadel(b,y,p,w)
+    if(border){
+      for(const k of [-1,1])p.tree(k*24.317,y,-95.211,6.16,'park')
+    }else if(code==='BFNR')citadel(b,y,p,w)
     else if(code==='BFCR')headframes(b,y,p)
     else if(tower){
       frontage(p,style,-116.28,backZ,y,8,0,7.781)
@@ -220,7 +235,7 @@ export function southernTown(st:Station,b:Batch,glass:Batch,w:Batch,p:Props,net:
     }else{
       frontage(p,style,-116.28,backZ,y,30,0,7.781)
     }
-    if(!tower&&!hill)street(b,p,-136,139,streetZ-12.597,y,0,false,true)
+    if(!border&&!tower&&!hill)street(b,p,-136,139,streetZ-12.597,y,0,false,true)
     const z=canal?center+18.471:center+4.351
     const limit=liege||code==='BFN'||code==='LUX'?83.44:58.473
     frontage(p,style,-limit,z,y,Math.floor((139-limit)/7.42),Math.PI,7.42)

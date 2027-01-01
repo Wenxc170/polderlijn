@@ -1,9 +1,9 @@
 {
   "name": "polderlijn",
   "private": true,
-  "description": "欧洲铁路模拟（Polderlijn）· 7,505 站三维微缩铁路运行与调度沙盘",
+  "description": "欧洲铁路模拟（Polderlijn）· 7,209 站三维微缩铁路运行与调度沙盘",
   "type": "module",
-  "version": "2.0.0",
+  "version": "2.3.0",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "check": "tsc --noEmit",

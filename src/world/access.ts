@@ -25,7 +25,7 @@ export function access(b:Batch,fine:Batch,m:Mouth){
   if(m.station){
     // A raised crossing bridges the continuous station kerb.
     band(3.13,6.58,-3.23,3.23,0x81827e,.259,b)
-    band(3.42,5.3,-3.23,3.23,0x995d4c,.27,b)
+    if(!m.sidewalk)band(3.42,5.3,-3.23,3.23,0x995d4c,.27,b)
   }else if(!m.sidewalk)band(3.9,5.79,-3.24,3.24,0xae5340,.192,b)
   const paint=0xece4d0
   if(!m.sidewalk)for(let i=-4;i<=4;i++)for(const c of [3.82,5.8])band(c,c+.14,.74*i-.226,.74*i+.226,paint,m.station?.28:.211)

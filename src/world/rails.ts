@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Batch, Instances, modelMat, DETAIL_LAYER, canStreamBuild, recordStreamBuild, type Pt, release, labelTexture, placard } from './kit.ts'
-import { lane, loop, Link, Network, type Station } from '../core/network.ts'
+import { lane, loop, bypass, Link, Network, type Station } from '../core/network.ts'
 import { clamp, Grid, KM, mix, smooth, terrain, type Pose, type XZ } from '../core/math.ts'
 import { Simulation } from '../core/sim.ts'
 import type { CameraRig } from '../view/camera.ts'
@@ -12,7 +12,11 @@ import { overweg } from './overweg.ts'
 import { ringvaart } from './aqueduct.ts'
 import type { StationDistricts } from './district.ts'
 import type { Geography } from './geography.ts'
+import {hasFoyer,concourseY} from '../core/concourse.ts'
+import {wells} from './foyer.ts'
+import {perforatedSlab} from './berlin.ts'
 import { crossing, liftHalf, liftHeight, type RiverMotion } from './bridges.ts'
+import {bankEdges} from '../core/stationDesign.ts'
 import { clearSide,fouls,railExtent } from '../core/gauge.ts'
 
 const sleeper=new Batch()
@@ -140,30 +144,41 @@ function splitBlock(e:Link,s:number) {
   return undefined
 }
 function commonStem(e:Link,st:Station,d:number) {
-  if(d>=(st.canal?66:44))return false
-  for(const root of st.edges){
-    for(const link of root.variants?.values()||[root]){
-      if(link.floor(st)===st&&link.port(st)===e.port(st))return link!==e
-    }
+  if(d>=e.lead(st))return false
+  // Draw a shared fan once, using the most complete route at this end.
+  // Prefer the four-track layout over a branch which loses its outer pair.
+  let master=e
+  for(const root of st.edges)for(const link of root.variants?.values()||[root]){
+    if(link.floor(st)!==st||link.port(st)!==e.port(st))continue
+    if(link.quad!==master.quad?link.quad:link.id<master.id)master=link
   }
-  return false
+  return master!==e
 }
 // At a tunnel junction the two inner walls end at the point where the
 // bores overlap. Keep the outside walls and a continuous common ceiling.
 function sharedBore(st:Station,e:Link,dist:number,halfWidth:number,sign:number){
   if(!st.tunnel||st.edges.length<=2||dist>355)return false
   const side=e.floorA===st?1:-1
-  for(const link of st.edges){
+  const p=e.point(side===1?dist:e.length-dist)
+  // Compare the edges of the excavations, not the tracks. In a fan
+  // a narrow pair can run outward while still inside a four-track box.
+  const x=p.x-p.dz*halfWidth*sign,z=p.z+p.dx*halfWidth*sign
+  for(const root of st.edges)for(const link of root.variants?.values()||[root]){
     if(link===e||link.floor(st)!==st||link.port(st)!==e.port(st))continue
-    let inner=false,tie=true
-    for(const d of [dist,dist+3]){
-      const p=e.point(side===1?d:e.length-d)
-      const q=link.point(st===link.floorA?d:link.length-d)
-      const across=((-p.dz)*(q.x-p.x)+p.dx*(q.z-p.z))*sign
-      if(Math.abs(across)>.002)tie=false
-      if(across>.002&&across<halfWidth+4.73)inner=true
-    }
-    if(inner||tie&&e.id>link.id)return true
+    const dir=link.floorA===st?1:-1
+    // Project the lip onto the other curve, including the length gained
+    // on the outside of the bend. A centreline chainage can differ by
+    // several metres between the two branches.
+    let s=dir===1?dist:link.length-dist
+    if(s<=0||s>=link.length)continue
+    let q=link.point(s)
+    s+=(x-q.x)*q.dx+(z-q.z)*q.dz
+    if(s<=0||s>=link.length)continue
+    q=link.point(s)
+    if(Math.abs(q.y-p.y)>6.48||link.isUnderground(s)!==e.isUnderground(side===1?dist:e.length-dist))continue
+    const r=Math.max(link.quad?16.34:0,st.tunnelRadius(dir===1?s:link.length-s))
+    const depth=r-Math.hypot(x-q.x,z-q.z)
+    if(depth>.083||depth>=-.083&&(link.quad!==e.quad?link.quad:link.id<e.id))return true
   }
   return false
 }
@@ -238,9 +253,31 @@ function tunnel(root:T.Group,b:Batch,p:Pose,q:Pose,st:Station,e:Link,ds:number,d
   }
   b.face(offset(p,-u-1.2,-.6),offset(q,-v-1.2,-.6),offset(q,v+1.2,-.6),offset(p,u+1.2,-.6),0x444949)
   for(const sign of [-1,1]){
-    if(sharedBore(st,e,d,w,sign)||net&&!clearSide(net,e,dist,p,q,w*sign,2.08,8,-1))continue
-    const ceil=buried?7.76:8.35
-    const floorA=-1, floorB=-1, ceilA=roof?ceil:Math.max(1,terrain(p.x,p.z)+.563-p.y),ceilB=roof?ceil:Math.max(1,terrain(q.x,q.z)+.563-q.y)
+    const ceil=buried?7.76:7.81
+    const floorA=-1,floorB=-1
+    // Uphill and downhill sides of a cutting need different heights.
+    let ceilA=roof?ceil:Math.max(1,terrain(p.x-p.dz*u*sign,p.z+p.dx*u*sign)+.563-p.y)
+    let ceilB=roof?ceil:Math.max(1,terrain(q.x-q.dz*v*sign,q.z+q.dx*v*sign)+.563-q.y)
+    // Beside a ramp the retaining wall stops at street level. A full
+    // eight-metre test punched holes under bridges (notably München Ost).
+    if(!buried&&sharedBore(st,e,d,w,sign))continue
+    if(net){
+      const free=(h:number)=>clearSide(net,e,dist,p,q,w*sign,1.031+Math.abs(u-v)*.5,h,-.83)
+      let hi=Math.max(ceilA,ceilB)
+      if(!free(hi)){
+        // Omit a wall only at a true junction. Under a crossing keep the
+        // wall up to the bridge soffit even when the coping does not fit.
+        let lo=roof?6.59:.86
+        if(!free(lo))continue
+        for(let i=0;i<6;i++){
+          const mid=(hi+lo)/2
+          if(free(mid))lo=mid
+          else hi=mid
+        }
+        ceilA=Math.min(ceilA,lo)
+        ceilB=Math.min(ceilB,lo)
+      }
+    }
     const a=(inset:number,h:number)=>offset(p,(u+inset)*sign,h)
     const c=(inset:number,h:number)=>offset(q,(v+inset)*sign,h)
     b.face(a(-.61,floorA),c(-.61,floorB),c(-.61,ceilB),a(-.61,ceilA),roof?0x687078:0x969385)
@@ -280,9 +317,7 @@ function tunnel(root:T.Group,b:Batch,p:Pose,q:Pose,st:Station,e:Link,ds:number,d
         }
       }
     }
-    const covered=buried||st.below||st.country==='DE'
-    const topA=covered?7.82:Math.max(7.82,.195-p.y),topB=covered?7.82:Math.max(7.82,.195-q.y)
-    b.face(offset(p,-u-1.45,topA),offset(q,-v-1.45,topB),offset(q,v+1.45,topB),offset(p,u+1.45,topA),0x889187)
+    b.face(offset(p,-u-1.45,7.82),offset(q,-v-1.45,7.82),offset(q,v+1.45,7.82),offset(p,u+1.45,7.82),0x889187)
     b.face(offset(p,-u,7.664),offset(q,-v,7.664),offset(q,v,7.664),offset(p,u,7.664),0x404d55)
     for(const sign of [-1,1]){
       parallel(b,p,q,w*.4*sign,7.22,.6,.32,0x50595f)
@@ -325,6 +360,8 @@ function tunnel(root:T.Group,b:Batch,p:Pose,q:Pose,st:Station,e:Link,ds:number,d
         }
         b.box(.7*side,7.78,0,.24,.28,radius*2+2,0x475b63)
         for(const sign of [-1,1]){
+          const x=r.x-r.dz*sign*radius,z=r.z+r.dx*sign*radius
+          if(net&&fouls(net,x,r.y,z,1.36,hh,-.52,e))continue
           b.box(0,hh/2-.217,sign*radius,1.8,hh+.434,1.57,0xbcb5a1)
           b.box(.951*side,3.72,sign*radius,.098,.41,1.28,0xdc6723)
         }
@@ -347,20 +384,45 @@ interface TrackTile extends XZ {
   lifts:T.Object3D[]
   waterways:RiverMotion[]
 }
+// Keep a plain lining behind the detailed concourse. In a compact city
+// only one of two neighbouring districts may be in memory, but a cab can
+// already see both stations. Tie the lining to the track's own lifetime.
+function stationLining(b:Batch,e:Link,st:Station){
+  if(!st.tunnel||st.below&&!st.annex&&['BFN','DBHBF'].includes(st.code)||bankEdges(st)[0]!==e)return
+  const r=st.tunnelRadius(0)+.91
+  b.at(st.x,st.y,st.z,Math.atan2(st.axis.z,st.axis.x),()=>{
+    for(const k of [-1,1])b.box(0,3.54,k*r,113.62,9.97,.302,0x596467)
+    b.box(0,-1.321,0,113.62,.34,2*r+.37,0x46484a)
+    // The track tile remains visible inside the detailed station. Its
+    // safety lining must have the same openings as the station floor,
+    // including the low mezzanines at Hamburg and Harburg.
+    if(hasFoyer(st)){
+      const top=Math.min(8.092,concourseY(st)-st.y-.137)
+      if(st.code!=='DKFKB')perforatedSlab(b,top,.229,[-56.81,56.81,-r-.185,r+.185],wells(st),0x3a454b)
+    }else if(st.code!=='DKFKB')b.box(0,7.978,0,113.62,.229,2*r+.37,0x3a454b)
+    for(const k of [-1,1]){
+      if(bankEdges(st).some(l=>l.port(st)===k))continue
+      b.box(55.817*k,3.438,0,.408,9.07,2*r+.37,0x596467)
+    }
+  })
+}
 export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing){
   const {start,end,e}=tile
   const root=tile.root=new T.Group()
   if(e===gate.rail&&start<=polder.track&&end>polder.track)tile.waterways.push(overweg(root,gate))
   const b=new Batch(),ballast=new Batch(),cable=new Batch(),ties=new Instances(sleeperGeo)
+  if(!start)stationLining(b,e,e.floorA)
+  if(end>=e.length-.01)stationLining(b,e,e.floorB)
   const steps=Math.max(1,Math.ceil((end-start)/6.1))
   const cuts=Array.from({length:steps+1},(_,i)=>start+i*(end-start)/steps)
   // Start the roof at the same cross-section as the ground opening.
   const portals=e.tunnels.flatMap(t=>[t.a,t.b])
   for(const from of [e.floorA,e.floorB]){
-    const stem=from.canal?66:44
-    portals.push(from===e.floorA?stem:e.length-stem)
-    if(from.code==='ASD'||from.code==='BFN'||from.code==='ASDM'&&from.main.wing){
-      const len=from.code==='ASD'?55.9:from.code==='ASDM'?50:51.7
+    const start=e.switchStart(from),end=e.switchEnd()
+    for(const cut of [e.lead(from),start,mix(start,end,.39),mix(start,end,.61),end])
+      portals.push(from===e.floorA?cut:e.length-cut)
+    if(from.code==='ASD'||from.code==='BFN'||from.raisedConcourse||from.deck||from.crossingDeck&&from===from.main){
+      const len=from.code==='ASD'?55.9:from.raisedConcourse||from.deck||from.crossingDeck&&from===from.main?50:51.7
       portals.push(from===e.floorA?len:e.length-len)
     }
   }
@@ -396,11 +458,11 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
     if(commonStem(e,st,approach)){last=undefined;continue}
     const p=e.point(s),q=e.point(t)
     const bridge=splitBlock(e,d)
-    const flyover=e.flyovers.find(([a,b])=>d>=a&&d<=b)
+    const flyover=(!st.deck||approach>=50)&&e.flyovers.find(([a,b])=>d>=a&&d<=b)
     const canal=viaduct(st,approach,e.port(st))
     const arcade=!bridge&&!flyover&&st.onArches&&p.y-terrain(p.x,p.z)>3.8
     const elevated=bridge||canal||flyover||arcade
-    const four=st.lanes.length>2 && approach<124
+    const four=st.runningLanes.length>2 && approach<124
     const underground=e.isUnderground(d)
     const leftWidth=railExtent(e,s)+2.43,rightWidth=railExtent(e,t)+2.43
     const width=Math.max(leftWidth,rightWidth),wide=width-2.43
@@ -411,9 +473,12 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
     const base=elevated?.81:underground?.86:Math.max(1.12,p.y-terrain(p.x,p.z)+.22)
     // These halls supply a continuous deck with actual openings for stairs.
     if(!(st.code==='ASD'&&approach<55.9||st.code==='BFN'&&st.main.lower&&approach<51.7||
-         st.code==='ASDM'&&st.main.wing&&approach<50)){
-      trackBed(bed,p,q,leftWidth,rightWidth,-.31,base,elevated?0x5c7477:0x978e7b)
-      trackBed(bed,p,q,leftWidth-.15,rightWidth-.15,-.335,.21,0x645f5d)
+         (st.raisedConcourse||st.deck||st.crossingDeck&&st===st.main)&&approach<50)){
+      // Ballast continues over the bridge. Only the fascia and soffit
+      // change material, so the deck no longer paints a blue rectangle
+      // across a brown switch fan each time it leaves an embankment.
+      trackBed(bed,p,q,leftWidth,rightWidth,-.48,Math.max(.31,base-.17),elevated?0x7d8c8e:0x827b6b)
+      trackBed(bed,p,q,leftWidth-.087,rightWidth-.087,-.31,.18,0x80776c)
     }
     if(arcade&&approach>58){
       for(const k of [-1,1]){
@@ -515,14 +580,31 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
             part.box(x,y,w,.18,1.24,.18,0xe8e7d9)
             part.box(x,y+.29,w,.19,.28,.19,0x283532)
           }
-        }else bed.face(offset(p,z,-.38),offset(q,z,-.38),offset(q,z+sign*1.9,-1.38),offset(p,z+sign*1.9,-1.38),0x818054)
+        }else{
+          const u=sign*leftWidth,v=sign*rightWidth
+          bed.face(offset(p,u,-.39),offset(q,v,-.39),offset(q,v+sign*1.62,-1.37),offset(p,u+sign*1.62,-1.37),0x89865e)
+        }
       }
     }
-    const splitS=Math.min(e.hohenzollern?80:124,e.length*.495)
+    const splitS=e.switchEnd(),begin=e.switchStart(st)
+    const drawn=d>splitS&&other>splitS?undefined:new Set<number>()
     for(const k of [-1,1]){
       if(single&&approach>splitS&&k===-1)continue
       const draw=(side0:number,side1:number,doTies=true,outer=false)=>{
-        const x=e.point(s,e.trackOffset(s,k,side0,side1,outer)),y=e.point(t,e.trackOffset(t,k,side0,side1,outer))
+        const from=e.trackOffset(s,k,side0,side1,outer),to=e.trackOffset(t,k,side0,side1,outer)
+        if(drawn){
+          // All routes using this interval of a switch share the same
+          // sleepers, rails and overhead wires, including the facing move.
+          const id=Math.round(from*1000)*65536+Math.round(to*1000)
+          if(drawn.has(id))return
+          drawn.add(id)
+        }
+        const x=e.point(s,from),y=e.point(t,to)
+        // A darker strip of compacted stone follows each pair, including
+        // through a switch throat. Keep one bed underneath the crossing.
+        if(!underground&&!e.scenic&&doTies&&(!st.deck||approach>=50)&&(!south||approach<=180)){
+          bed.face(offset(x,-1.718,-.289),offset(y,-1.718,-.289),offset(y,1.718,-.289),offset(x,1.718,-.289),0x706960)
+        }
         if(south&&approach>180&&doTies)parallel(bed,x,y,0,-.324,3.32,.156,0xb5b5aa)
         if(e.scenic){
           // Embedded rail slab is part of the street model. No sleepers,
@@ -532,6 +614,14 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
           return
         }
         rails(bed,sl,x,y,ds,doTies)
+        if(e.rack&&doTies&&!(approach>38&&approach<splitS+4)){
+          parallel(bed,x,y,0,.002,.159,.113,0x524a45)
+          const count=Math.ceil(ds/.387)
+          for(let j=0;j<count;j++){
+            const f=(j+.5)/count
+            sl.put(mix(x.x,y.x,f),mix(x.y,y.y,f)+.175,mix(x.z,y.z,f),Math.atan2(y.z-x.z,y.x-x.x),.57,.43,.052)
+          }
+        }
         const conductor=e.mixedPower?outer:e.thirdRail
         if(conductor&&doTies&&(approach<41||approach>splitS+3)){
           // The cover board and the conductor rail end before points.
@@ -547,20 +637,24 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
           }
         }
       }
-      draw(k*lane,k*lane)
+      if(st.fastPair&&approach<splitS){
+        draw(k*bypass,k*bypass)
+        if(e.quad&&approach>=begin)draw(k*bypass,k*bypass,false,true)
+      }
+      draw(k*lane,k*lane,!st.fastPair||approach<begin||approach>=splitS||!e.quad)
       if(e.quad){
         draw(k*loop,k*loop,true,true)
-        if(approach>44&&approach<splitS){
+        if(approach>=begin&&approach<splitS){
           draw(k*loop,k*loop,false)
           draw(k*lane,k*lane,false,true)
         }
       }else if(four&&approach<splitS)draw(k*loop,k*loop,approach<splitS-21)
       if(e.scenic)continue
-      const reverse=st.edges.some(other=>other.handed!==e.handed)||st.services.some(l=>{
+      const reverse=st.turnbacks>0||st.edges.length>2||st.edges.some(other=>other.handed!==e.handed)||st.services.some(l=>{
         const j=l.nodes.indexOf(st.main)
         return j<=0||j===l.nodes.length-1||l.links[j-1].port(st)===l.links[j].port(st)
       })
-      if(reverse && approach>=43&&approach<splitS &&!single){
+      if(reverse && approach>=begin&&approach<splitS &&!single){
         draw(-k*lane,-k*lane,false)
         if(four){
           draw(-k*loop,-k*loop,false)
@@ -584,7 +678,7 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
     if((face.tunnel||bore)&&(underground||p.y<terrain(p.x,p.z)+.91||q.y<terrain(q.x,q.z)+.91)){
       const at=face===e.floorA?d:other
       const buried=!!bore&&(!face.tunnel||at>95)
-      if(at>51||!face.tunnel)tunnel(root,part,p,q,face,e,face===e.floorA?ds:-ds,buried?Math.max(134,at):at,underground&&at>60,i,buried,d,net)
+      if(at>51||!face.tunnel)tunnel(root,part,p,q,face,e,face===e.floorA?ds:-ds,buried?Math.max(134,at):at,underground&&(at>60||!!e.mouth),i,buried,d,net)
     } else if(bridge) {
       if(e.liftSpan){
         if(lift)truss(part,p,q,width+.13,ds,8.14)
@@ -597,7 +691,10 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
     }else if(!e.scenic&&e.overhead&&approach>119) {
       if((!last || s-anchor>33)&&(gate.rail!==e||Math.abs(s-polder.track)>8.4)){
         const w=width+.31
-        if(clearSide(net,e,s,p,p,w,.42,7.78)&&
+        // A portal's cross-beam also spans the space between its feet.
+        // An adjacent ramp can climb into that space without touching
+        // either column. Share the catenary on that part of the turnout.
+        if(!fouls(net,p.x,p.y,p.z,w+.331,7.82,7.038,e)&&clearSide(net,e,s,p,p,w,.42,7.78)&&
           (single||clearSide(net,e,s,p,p,-w,.42,7.78))){
           post(part,p,w,!single,e.quad)
           masts.push(s)
@@ -615,7 +712,7 @@ export function buildTile(tile:TrackTile,geo:Geography,net:Network,gate:Crossing
   if(!e.scenic)for(const from of [e.a,e.b]){
     const sign=from===e.a?1:-1
     for(let i=0;i<e.blocks;i++){
-      const d=i===0?54:i*e.span-1
+      const d=i===0?e.signalPost(from):i*e.span-1
       const s=sign===1?d:e.length-d
       if(s<start||s>=end||commonStem(e,e.floor(from),d))continue
       if(e.liftSpan&&Math.abs(s-(e.liftSpan[0]+e.liftSpan[1])/2)<19)continue
@@ -670,7 +767,7 @@ export class Railway {
     this.gate=new Crossing(net)
     this.highways=new Highways(net,geo,this.group)
     for(const l of this.lamps)this.group.add(l)
-    for(const e of net.physical){
+    for(const e of net.physical.concat([...net.outlets.values()])){
       const count=Math.ceil(e.length/span)
       for(let i=0;i<count;i++){
         const start=i*e.length/count,end=(i+1)*e.length/count

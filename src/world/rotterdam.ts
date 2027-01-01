@@ -1,5 +1,5 @@
 import {Batch,type Pt,glassMat,shade} from './kit.ts'
-import {type Hall,lettering,passengers,traverse} from './stationTransfer.ts'
+import {type Hall,lettering,passengers} from './stationTransfer.ts'
 import {clock} from './architecture.ts'
 import {mix} from '../core/math.ts'
 
@@ -8,14 +8,13 @@ const oak=0xb06e3e,blue=0x123753,gold=0xd89852,light=0xffebbc
 const roofGlass=glassMat.clone()
 roofGlass.opacity=.181
 roofGlass.userData.shared=true
-const left=3.17,right=13.23
 const lerp=(p:Pt,q:Pt,t:number):Pt=>[mix(p[0],q[0],t),mix(p[1],q[1],t),mix(p[2],q[2],t)]
 const under=(p:Pt,d:number):Pt=>[p[0],p[1]-d,p[2]]
 
 // Two ruled stainless-steel wings meet along an oblique ridge. The
 // underside stays cedar all the way to the glazing above the first line.
 function entrance(h:Hall){
-  const {b,g,y,deck,p}=h
+  const {b,g,y,p}=h
   const south:Pt=[-15.75,y+31.02,-41.49],north:Pt=[11.65,y+28.12,-13.66]
   const corners=(k:number):[Pt,Pt]=>[[k*43,y+(k<0?9.01:8.05),-36.83],[k*43,y+18.598,-18.59]]
   // The ridge runs diagonally. Trace the actual ruled surface where each
@@ -87,6 +86,12 @@ function entrance(h:Hall){
     for(const d of [4.92,8.71,10.82])b.box(0,y+d,v,71.044,.163,.311,steel)
     for(let j=-9;j<=9;j++){
       const x=j*3.686,doors=Math.abs(j)<=3
+      if(doors){
+        b.box(x,y+4.224,v,3.692,1.089,.294,blue)
+        b.box(x,y+3.693,v+k*.185,3.621,.077,.089,light,-.941)
+        if(!j||Math.abs(j)===3)b.box(x-1.8,y+1.851,v,.205,3.711,.264,steel)
+        continue
+      }
       b.box(x,y+2.462,v,3.681,4.891,.322,doors?blue:steel)
       for(const side of [-1,1])b.box(x+side*.83,y+2.41,v+k*.206,1.517,4.019,.077,
         doors?0x447990:0x3b5662,doors?.549:.281)
@@ -117,31 +122,50 @@ function entrance(h:Hall){
       b.box(x+i*.694,y+d,-37.256,.571,.361,1.306,0xb5a88c)
     }
   }
-  b.box(8.2,deck-.387,-25.62,10.24,.697,8.647,0x697c86)
-  b.box(8.2,deck+1.71,-27.627,8.66,3.564,4.562,steel)
 }
 
+// The pedestrian passage is at street level, from Stationsplein to the
+// Provenierswijk. Two walking bands flank the cores. The moving stairs
+// at +x meet a glass elevator and fixed stairs on each of the platforms.
 function transfer(h:Hall){
-  const {b,g,deck,front}=h,lo=-21.416,hi=front-.441
-  traverse(h,left,right,lo,hi)
-  const mid=(lo+hi)/2,len=hi-lo
-  // A narrow glazed crosswalk below the shed makes all twelve lift
-  // landings visible in the model. Leave the escalator mouths open.
-  b.box((left+right)/2,deck+3.536,mid,right-left+.249,.258,len+.6,alu)
-  for(const x of [left,right]){
-    for(let i=0;i<36;i++){
-      const v=lo+len*i/36,n=lo+len*(i+1)/36
-      const access=x===left&&h.banks.slice(1).some((z,k)=>Math.abs((z+h.banks[k])/2-(v+n)/2)<2.926)
-      if(!access){
-        b.box(x,deck+1.691,v,.132,3.479,.153,pale)
-        g.face([x,deck,v],[x,deck,n],[x,deck+3.412,n],[x,deck+3.412,v],0x85baca)
-        b.box(x,deck+.877,(v+n)/2,.147,.074,n-v,pale)
-        if(i%2)b.box(x,deck+3.312,(v+n)/2,.16,.079,n-v,light,-.519)
+  const {b,front,rail,y,banks}=h,level=y+.25,low=-20.98,high=front+1.01
+  const floor={...h,deck:level},mid=(low+high)*.5,length=high-low
+  b.box(0,level-.166,mid,28.18,.332,length,0xbdb7ab)
+  for(const k of [-1,1]){
+    const x=k*8.76
+    b.slab(x-.77,level+.008,mid,.257,length,0xe6d2a9)
+    for(let i=-4;i<=4;i++){
+      const u=x+i*.557
+      b.box(u,rail-1.664,mid,.193,.229,length-1.63,i%2?oak:0x915b33)
+    }
+    for(const v of [low-7.11,high-3.91]){
+      for(let j=-2;j<=2;j++){
+        const u=x+j*1.256
+        b.box(u,level+.477,v,.206,.951,1.37,steel)
+        b.box(u,level+.973,v,.231,.083,1.36,alu)
+        for(const s of sides){
+          b.box(u,level+1.05,v+s*.561,.196,.08,.205,0xefcc45)
+          b.box(u,level+.73,v+s*.691,.123,.084,.034,0x4beba0,-.963)
+        }
+      }
+    }
+    passengers(floor,40,x-1.044,x+1.318,-38.64,high+1.973)
+  }
+  for(const bank of banks){
+    // Storefronts recessed between the escalator shafts.
+    for(const k of sides)for(const x of [-16.334,16.334]){
+      for(const d of [0,11.54]){
+        if(d===0&&k<0)continue
+        const z=bank+d*k,wide=d?5.92:10.17,side=Math.sign(x)
+        b.box(x,level+2.02,z,6.239,4.049,wide,steel)
+        for(let j=-2;j<=2;j++)b.box(x-side*3.162,level+1.774,z+j*wide/5,.109,3.264,wide/5-.127,0x517e8e,j%2?.784:.474)
+        b.box(x-side*3.198,level+3.696,z,.316,.59,wide,d?blue:0xab6438)
+        b.box(x-side*3.329,level+3.322,z,.312,.074,wide,light,-1.093)
       }
     }
   }
-  passengers(h,39,3.92,8.193,lo+.47,hi-.22)
 }
+const sides=[-1,1]
 
 function shed(h:Hall){
   const {b,rail,far,banks}=h,span=far+39.46
@@ -203,11 +227,12 @@ function north(h:Hall){
   for(let i=0;i<28;i++){
     const x=-52.2+i*104.4/28,u=x+104.4/28
     const height=rise+.624*Math.sin(i*Math.PI/28)
-    g.face([x,y+.056,z],[u,y+.056,z],[u,y+height,z],[x,y+height,z],0x79b4c7)
+    const passage=Math.abs((x+u)/2)<13
+    g.face([x,y+(passage?4.38:.056),z],[u,y+(passage?4.38:.056),z],[u,y+height,z],[x,y+height,z],0x79b4c7)
     b.box(x,y+height/2,z,.15,height,.224,pale)
     b.box((x+u)*.5,y+height,z,u-x+.089,.439,.376,pale)
     if(i%2===0)b.box(x,y+2.058,z+.035,.366,4.137,.327,steel)
-    if(Math.abs(x)<27){
+    if(Math.abs(x)<27&&!passage){
       b.box((x+u)/2,y+2.054,z,u-x,4.029,.251,blue)
       for(const k of [-1,1])b.box((x+u)/2+k*.889,y+2.054,z+.172,1.572,3.836,.118,0x4b7c8c,.384)
     }

@@ -134,13 +134,13 @@ function terminal(b:Batch,p:Props){
     b.box(x,4.357,-30.287,8.777,.811,2.912,yellow)
     for(const j of [-1,0,1])b.box(x+j*2.516,1.97,-30.768,.18,3.241,.201,metal)
   }
-  b.box(0,9.82,-22.736,34.85,5.522,.677,navy)
-  placard(p.root,lettering,0,9.82,-22.373,34.62,5.391)
-  for(let j=0;j<29;j++)p.person(p.rng.range(-54,54),.298,p.rng.range(-30,-21),p.rng.range(0,TAU))
+  b.box(0,12.69,-22.736,28.83,4.729,.677,navy)
+  for(const x of [-10,0,10])b.box(x,9.88,-22.741,.184,1.122,.236,metal)
+  placard(p.root,lettering,0,12.69,-22.373,28.619,4.615)
+  for(let j=0;j<24;j++)p.person((j%2?1:-1)*p.rng.range(41,54),.298,p.rng.range(-30,-21),p.rng.range(0,TAU))
 }
 // A separate glazed Brussels departures hall, with an arched sky roof and
-// a raised enclosed connector to the eastern gates. Floor zero remains open
-// on the railway side of both airports so visitors can watch the trains.
+// a raised enclosed connector to the eastern gates.
 function zaventem(b:Batch,p:Props){
   const red=0xc52d45,ice=0xe4eef2,slate=0x294762
   b.box(0,5.392,-41.401,118.4,10.461,23.738,0x3b6981,.164)
@@ -198,9 +198,90 @@ function zaventem(b:Batch,p:Props){
   }
   for(let i=0;i<31;i++)p.person(p.rng.range(-55,55),.291,p.rng.range(-26.364,-20.628),p.rng.range(0,TAU))
 }
+// Pier axes are independent of the runways. Gates are attached to
+// those axes, so the aircraft, stand markings, tug and bridge always
+// move as a single unit when a pier is angled or shortened.
+type Stand=[distance:number,side:number,size:number]
+export function flightPier(b:Batch,p:Props,x:number,y:number,z:number,turn:number,len:number,
+    letter:string,trim:number,stands:Stand[],base:'ams'|'bru'|'de'='de'){
+  const col=base==='ams'?0xf6bf27:trim
+  b.at(x,y,z,turn,()=>{
+    const h=base==='bru'?8.7:7.75
+    b.box(0,1.46,-len*.5,8.53,2.86,len,0x888f8c)
+    b.box(0,h*.5+1.46,-len*.5,11.64,h-2.92,len,0x335469,.133)
+    for(const j of [2.98,5.262,h])b.box(0,j,-len*.5,12.451,.336,len+.172,j===5.262?metal:chalk)
+    b.box(0,h+.323,-len*.5,12.41,.287,len+.227,col)
+    b.box(0,h+.465,-len*.5,11.93,.238,len,0xc5c9c6)
+    b.box(0,h+.691,-len*.5,4.657,.227,len-3,0x7c9fac)
+    for(let i=2;i<len-1;i+=4.15){
+      b.box(0,5.44,-i,11.927,h-3,.118,0xabb6b4)
+      b.box(0,h+.88,-i,4.787,.155,.172,chalk)
+    }
+    for(let j=0;j<stands.length;j++){
+      const [u,side,size]=stands[j]
+      const v=-u,gate=letter+(j+1)
+      const tone=base==='ams'?(j===1?0xecefe9:sky):base==='bru'&&j===0?0x294867:chalk
+      const band=base==='ams'?j===1?0xff813d:blue:base==='bru'?j===1?0x173b75:0xd62441:j===1?trim:0x12315c
+      const cx=(15.587+12.55*size)*side
+      const [ax,ay,az]=b.transform(cx,.018,v)
+      p.place('airside-'+tone+'-'+band,()=>airliner(tone,band),ax,ay,az,turn+(side>0?Math.PI:0),size)
+      b.box(28*side,.023,v,42,.04,.185,yellow)
+      b.box(13.84*side,.029,v,.245,.038,4.193,yellow)
+      for(const k of [-1,1])b.box(26.22*side,.026,v+k*18.9*size,34.879,.038,.134,chalk)
+      b.box(8.403*side,4.151,v+4.41,5.363,2.683,2.919,0xc1c9c9)
+      b.cylinder(10.94*side,2.986,v+4.41,1.741,5.81,0xa5acaa,1.75,12)
+      b.box(13.346*side,3.573,v+4.41,5.895,2.622,2.887,0xcad1cd)
+      b.box(13.346*side,3.816,v+4.41,5.931,1.249,2.97,0x405b68,.146)
+      b.box(15.596*side,3.492,v+2.87,2.497,2.563,3.442,0x656f74)
+      b.box(15.596*side,1.221,v+4.11,.442,2.468,.544,steelPier)
+      for(const k of [-1,1])b.box(15.59*side+k*.366,.39,v+4.11,.341,.74,1.09,0x29363b)
+      const face=labelTexture(128,72,g=>{
+        g.fillStyle='#172e47';g.fillRect(0,0,128,72)
+        g.fillStyle='#ffdc57';g.font='bold 57px Arial';g.textAlign='center';g.fillText(gate,64,56)
+      })
+      const point=b.transform(side*6.271,6.424,v)
+      placard(p.root,face,...point,3.483,1.96,turn-side*Math.PI/2)
+      b.box(11.025*side,.691,v-2.117,4.463,1.369,2.048,yellow)
+      b.box(10.13*side,1.656,v-2.117,1.892,.76,1.933,0x374959)
+      for(let k=0;k<3;k++){
+        b.box(19.75*side,.459,v-5.86-k*2.398,1.585,.813,2.088,metal)
+        b.box(19.75*side,1.16,v-5.86-k*2.398,1.392,.714,1.876,sky)
+      }
+    }
+  })
+}
+const steelPier=0x52656d
+function pierPlan(b:Batch,p:Props,bru:boolean){
+  // Zaventem uses two parallel concourses and a raised connector.
+  // At Schiphol the piers radiate from a single departures complex.
+  const y=.223
+  if(bru){
+    flightPier(b,p,-45,y,-52,-.058,94,'A',0xde2542,[[19,-1,.78],[38,1,.87],[68,-1,.96],[76,1,.82]],'bru')
+    flightPier(b,p,60,y,-45,-.058,87,'B',0x203e69,[[29,-1,.89],[27,1,.84],[67,-1,1],[63,1,.812]],'bru')
+    b.box(-5,6.78,-55,89,5.8,7.9,0x477588,.203)
+    for(let i=-9;i<9;i++)b.box(-4+i*4.449,6.239,-55,.267,7.173,8.113,metal)
+    b.box(-4,9.959,-55,91,.458,8.712,chalk)
+    b.box(-4,3.747,-55,91,.271,8.712,metal)
+  }else{
+    flightPier(b,p,-49,y,-50,-.958,111,'C',blue,[[36,-1,.71],[78,-1,.84],[89,1,.76]],'ams')
+    flightPier(b,p,-20,y,-50,-.432,100,'D',blue,[[85,1,.82]],'ams')
+    flightPier(b,p,14,y,-52,.148,95,'E',blue,[[28,1,.65],[76,1,.8]],'ams')
+    flightPier(b,p,51,y,-48,.857,113,'F',blue,[[47,1,.77],[89,1,.793],[89,-1,.74]],'ams')
+  }
+  for(let j=-12;j<13;j++){
+    b.slab(j*12,.208,-108,.063,101,0x868e90)
+    if(j%2===0)b.slab(j*12,.217,-157,6.62,.156,chalk)
+  }
+  for(let j=0;j<10;j++)b.slab(0,.209,-56-j*11,296,.059,0x868e90)
+  p.traffic(-132,132,-155.24,.234,0,4)
+}
+
 function runway(b:Batch,p:Props,bru:boolean){
   const dx=bru?-84:0
-  b.at(dx,0,0,0,()=>{
+  // Keep the take-off roll, return taxi lane, markings and hangars in
+  // one frame behind the gate apron. Both aircraft use this same datum.
+  const delta=-61
+  b.at(dx,0,delta,0,()=>{
   b.box(0,.019,-144,567,.198,19.65,0x666c6c)
   for(let j=-22;j<=22;j++){
     b.slab(j*11.66,.132,-144,6.66,.435,0xe9e7d8)
@@ -230,7 +311,7 @@ function runway(b:Batch,p:Props,bru:boolean){
     const k=.93*smooth(-329,-271,x)*(1-smooth(674,867,x))
     m.visible=k>0
     if(!m.visible)return
-    m.position.set(x+dx,y,-144)
+    m.position.set(x+dx,y,delta-144)
     m.rotation.z=smooth(-64,22,x)*.195
     m.scale.setScalar(k)
   })
@@ -250,12 +331,13 @@ function runway(b:Batch,p:Props,bru:boolean){
     const coast=Math.max(0,along-radius*Math.PI)
     const x=-112.485+t*15-progress*progress*.185-15*Math.max(0,t-31)+radius*Math.sin(angle)-coast
     const h=.162+Math.max(0,-t*2.046)*smooth(0,4,-t)
-    inbound.position.set(dx+x,h,-144-radius*(1-Math.cos(angle)))
+    inbound.position.set(dx+x,h,delta-144-radius*(1-Math.cos(angle)))
     inbound.rotation.order='YXZ'
     inbound.rotation.y=angle
     inbound.rotation.z=-.035+.12*smooth(-9,-2,t)-.085*smooth(-1,1.8,t)
     inbound.scale.setScalar(k)
   })
+  b.at(0,0,delta,0,()=>{
   b.box(dx+20,.024,-175,367,.181,14.19,asphalt)
   b.box(dx+176,.026,-168,48,.181,30.14,asphalt)
   b.slab(dx+11.5,.122,-175,328.8,.178,yellow)
@@ -263,7 +345,7 @@ function runway(b:Batch,p:Props,bru:boolean){
     const pt=(j:number):Pt=>[dx+174.73+15.5*Math.sin(j*Math.PI/32),.141,-159.5+15.5*Math.cos(j*Math.PI/32)]
     b.beam(pt(j),pt(j+1),.061,yellow,.281)
   }
-  const [start,end]=p.roadRange!(dx-185,dx+181,-224,0,30)
+  const [start,end]=p.roadRange!(dx-185,dx+181,delta-224,0,30)
   for(let u=start+29,j=0;u<end-24;u+=56.65,j++){
     const front=bru?0x23436e:0x276da5
     b.box(u,.014,-211,55.17,.174,50.28,0x939b97)
@@ -276,64 +358,42 @@ function runway(b:Batch,p:Props,bru:boolean){
       b.box(u+k*5.071,4.347,-213.807,.141,8.561,.215,metal)
       b.box(u+k*5.071,11.117,-225,4.16,.668,17.87,0x436173)
     }
-    if(!(j%2))p.place('smallplane'+Number(bru),()=>airliner(bru?0xc3dcec:sky),u,.158,-198.86,-Math.PI/2,.621)
+    if(!(j%2))p.place('smallplane'+Number(bru),()=>airliner(bru?0xc3dcec:sky),u,.158,delta-198.86,-Math.PI/2,.621)
     else for(let i=-1;i<=1;i++){
       b.box(u+i*5,.949,-201,3.366,1.868,7.9,i?0x9cb4ba:0xe09821)
       b.box(u+i*5,.567,-196.449,3.082,1.091,2.234,chalk)
     }
     for(const s of [1,-1])b.box(u+s*21.3,7.312,-213.488,.418,.411,.465,0xffeca7,-2.18)
   }
+  })
 }
 export function airport(b:Batch,p:Props,bru=false){
-  // The roof of the station is lifted off for visitors to the model.
-  b.box(0,.085,-65.38,230,.167,91.534,0x9b9f9c)
+  b.box(0,.019,-94.71,306,.327,142.48,0x9da3a2)
   b.box(0,.125,-26.939,135,.34,14.655,0xbdbcae)
-  b.box(0,.079,-84.46,349,.103,36.846,0x848d8a)
-  for(let i=-8;i<=8;i++)b.slab(i*12,.181,-77,.094,50,0x77807f)
-  for(let j=0;j<6;j++)b.slab(0,.178,-55-10*j,210,.069,0x77807f)
+  b.box(0,.156,-113,308,.088,104.91,0x9fa5a6)
+  b.box(0,.031,-168,295,.091,15.38,0x8b9291)
   runway(b,p,bru)
   if(bru)zaventem(b,p)
   else terminal(b,p)
-  tower(b,p,-75,-47)
-  for(const [i,x] of [-44,0,45,89].entries()){
-    const col=bru?[chalk,0x28446b,0xfdf7f3,0xdbe4ea][i]:[sky,0xeee9df,sky,0xe1e6e9][i]
-    const band=bru?[0x243d6a,0xf0343f,0xbe1c35,0x455e93][i]:i===1?0xf67128:i===3?0x519362:blue
-    const s=i===1?.839:.94
-    p.place((bru?'bru':'shl')+i,()=>airliner(col,band),x,.178,-79.675,Math.PI/2,s)
-    b.slab(x,.196,-85.75,.285,54.593,yellow)
-    b.slab(x,.223,-68,5.444,.214,yellow)
-    for(const k of [-1,1])b.slab(x+k*19,.212,-80,.188,37.791,chalk)
-    if(i!==3||bru)passengerBridge(b,x+7.825,-59.78,1)
-    b.box(x-7,.749,-63.833,4.131,1.108,1.754,yellow)
-    for(let j=0;j<3;j++){
-      b.box(x-7-j*2.332,.62,-68.741,1.926,.687,1.206,chalk)
-      b.box(x-7-j*2.332,1.273,-68.741,1.61,.89,1.22,sky)
-    }
-  }
-  for(const x of [-96,-65,65,111]){
-    b.cylinder(x,9.7,-70,.258,19.25,0x697780,.182,9)
-    b.box(x,19.399,-70,4.36,1.456,.453,0x475351)
-    for(const k of [-1,0,1])b.box(x+1.37*k,19.424,-69.76,1.01,1.086,.232,0xfff6b9,-.82)
-  }
-  p.traffic(-115,115,-102.381,.211,0,4)
-  for(const x of [-136,-108,91,139]){
-    if(bru&&x===91)continue
+  pierPlan(b,p,bru)
+  tower(b,p,bru?-89:-117,bru?-39:-34,.184)
+  for(const x of [-146,143]){
     for(let i=0;i<3;i++){
-      const z=-45.31-i*8.634
-      b.box(x,.602,z,14.759,1.174,6.163,asphalt)
-      b.box(x,2.152,z,12.1,2.214,5.241,i%2?0xaaaeb1:0xeae8db)
-      b.box(x,2.307,z,12.216,1.12,5.34,0x294d67,.191)
-      b.box(x,3.47,z,13.263,.592,6.349,0xb5c3c2)
+      const z=-102.31-i*25.634
+      b.cylinder(x,9.7,z,.258,19.25,0x697780,.182,9)
+      b.box(x,19.399,z,4.36,1.456,.453,0x475351)
+      for(const k of [-1,0,1])b.box(x+1.37*k,19.424,z+.296,1.01,1.086,.232,0xfff6b9,-.82)
     }
   }
-  for(const x of [-131,-100,117])for(let j=0;j<5;j++)p.tree(x+j*4,.334,-27.687,5.058,'poplar')
+  for(const x of bru?[-97,117,139]:[-138,117,139])for(let j=0;j<3;j++)p.tree(x+j*4,.282,-27.687,5.058,'poplar')
+  if(!bru)return
   b.box(0,.078,31.6,172,.195,23.747,0xb4b6a9)
-  b.slab(bru?-6:0,.193,32.778,bru?178:232,7.103,asphalt)
+  b.slab(-6,.193,32.778,178,7.103,asphalt)
   b.slab(0,.193,23.086,142,2.33,0xa75e4a)
-  p.plaza(bru?-95:-116,bru?83:116,32.778,.203,7)
+  p.plaza(-95,83,32.778,.203,7)
   p.cycle(-70,70,23.086,.198,0,5)
   for(let j=-16;j<=16;j++){
-    if(bru&&(j<-14||j>12))continue
+    if(j<-14||j>12)continue
     b.slab(6.44*j,.212,32.778,3.568,.139,chalk)
     if(j%3===0&&Math.abs(j)<13){
       p.lamp(j*6.44,.193,28.771)

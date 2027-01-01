@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {clamp,smooth} from '../core/math.ts'
-import type {Train,Simulation} from '../core/sim.ts'
+import {doorCutoff,type Train,type Simulation} from '../core/sim.ts'
 import {islands,platformLength,platformSide,platformSection} from '../core/fixtures.ts'
-import {copingInset,germanStation} from '../core/stationDesign.ts'
+import {copingInset,ordinaryStation} from '../core/stationDesign.ts'
 import {Batch,modelMat,shared} from './kit.ts'
 import {person} from './props.ts'
 
@@ -12,9 +12,10 @@ export const carriageMat=modelMat.clone()
 carriageMat.customProgramCacheKey=()=>'platform-doors'
 carriageMat.onBeforeCompile=(shader,r)=>{
   modelMat.onBeforeCompile(shader,r)
-  shader.vertexShader='attribute float leaf; attribute float opening; varying float glazing;\n'+shader.vertexShader
+  shader.vertexShader='attribute float leaf; attribute float opening; attribute float visibilityFactor; varying float trainAlpha; varying float glazing;\n'+shader.vertexShader
     .replace('#include <begin_vertex>',`
       #include <begin_vertex>
+      trainAlpha=visibilityFactor;
       glazing=step(2.5,leaf)*(1.-step(3.5,leaf));
       if(leaf>3.5){
         float a=opening+step(0.,position.z)*1.570796;
@@ -33,7 +34,10 @@ carriageMat.onBeforeCompile=(shader,r)=>{
           transformed.z+=sign(opening)*.741*smoothstep(0.,.58,a);
         }
       }`)
-  shader.fragmentShader='varying float glazing;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  shader.fragmentShader='varying float trainAlpha; varying float glazing;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    // Screen-door dissolve keeps the opaque, instanced material and
+    // its depth writes. The cars in a train share a single fade curve.
+    if(trainAlpha<.9999 && fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>=trainAlpha) discard;
     if(glazing>.5){
       vec3 normalW=inverseTransformDirection(normal,viewMatrix);
       vec3 ray=reflect(normalize(vWp-cameraPosition),normalW);
@@ -97,7 +101,7 @@ export function doorPhase(t:Train,sim:Simulation){
   if(!t.calling||t.model==='CARGO')return 0
   const a=sim.elapsed-t.callTime,b=sim.readyIn(t)
   const along=t.link.port(t.from)*(t.finished?-1:1)
-  return smooth(.6,4.4,Math.min(a,b))*platformSide(t.floor,t.platform)*along
+  return smooth(doorCutoff,4.4,Math.min(a,b))*platformSide(t.floor,t.platform)*along
 }
 
 // The same people are used by all stations. Their gait is tied to distance
@@ -152,7 +156,7 @@ export class Boarding {
     const left=sim.readyIn(t),elapsed=sim.elapsed-t.callTime,side=platformSide(t.floor,t.platform)
     const origin=t.from===t.origin,access=t.usage(t.from)
     const along=t.link.port(t.from)*(t.finished?-1:1)
-    const plan=germanStation(t.floor),section=platformSection(t.floor),z=t.platform+side*1.215
+    const plan=ordinaryStation(t.floor),section=platformSection(t.floor),z=t.floor.railOffset(t.platform)+side*1.215
     // The stopping point is the physical bank, which may be offset from the
     // parent station or one storey below it. Keep both feet on the platform.
     const st=t.floor,max=platformLength(st)*.5-.681
@@ -166,7 +170,7 @@ export class Boarding {
       const gap=copingInset(section,x,island,-side)
       if(gap>.058&&this.step.count<this.step.instanceMatrix.count){
         const depth=(.347+gap)*smooth(.04,.598,Math.abs(doorPhase(t,sim)))
-        const p=st.local(x,t.platform+side*(1.941+depth*.5))
+        const p=st.local(x,st.railOffset(t.platform)+side*(1.941+depth*.5))
         this.matrix.makeRotationY(-Math.atan2(st.axis.z,st.axis.x))
         this.matrix.elements[8]*=depth
         this.matrix.elements[10]*=depth

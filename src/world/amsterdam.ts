@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {amsterdamCar} from '../core/concourse.ts'
 import {islands} from '../core/fixtures.ts'
 import type {Station} from '../core/network.ts'
 import {Batch,labelTexture,modelMat,placard,type Pt} from './kit.ts'
@@ -181,8 +182,7 @@ function lifts(b:Batch,gl:Batch,p:Props,signs:Signs,zones:number[],y:number,top:
   const matrix=new T.Matrix4()
   const move=(time:number)=>{
     zones.forEach((z,i)=>{
-      const t=time*.092+i*.301,f=Math.min(1,Math.max(0,(1-Math.abs((t%2)-1))*1.56-.288))
-      car.setMatrixAt(i,matrix.makeTranslation(x,y+(top-y)*f*f*(3-2*f),z))
+      car.setMatrixAt(i,matrix.makeTranslation(x,y+(top-y)*amsterdamCar(time,i),z))
     })
     car.instanceMatrix.needsUpdate=true
   }
@@ -389,7 +389,7 @@ function concourse(st:Station,b:Batch,gl:Batch,p:Props,s:Signs,screen:T.Texture,
   }
   for(const x of passages){
     for(const k of sides){
-      const route=x+k*.489
+      const route=x+k*(x===passages[1]?.937:.489)
       b.slab(route,y+.012,.046+off/2,.153,36.357-off,white)
       for(let j=0;j<(off?6:3);j++){
         const id=(8+j+Math.floor(x+20))%7

@@ -1,5 +1,5 @@
 import type { Service, Station } from './network.ts'
-import type { Call, Run, Simulation, Train } from './sim.ts'
+import { doorCutoff, type Call, type Run, type Simulation, type Train } from './sim.ts'
 import { KM, mod } from './math.ts'
 import { almanac, type Entry } from './almanac.ts'
 import { benelux, germany } from '../data/region.ts'
@@ -69,7 +69,9 @@ function scheduled(sim:Simulation,source:Station,dest:Station,minimum:number){
         if(start>=best||live?.hold||live?.finished)continue
         const base=start-seq[0].d*60
         const d=live?liveCall(e,live,i)?.depart:base+seq[i].d*60
-        if(d===undefined||d<ready||d>=best)continue
+        // A train can still be on the platform with closed doors while
+        // waiting for a route. Its next signal is not a boarding window.
+        if(d===undefined||d<ready||d>=best||d<=doorCutoff&&live?.calling&&live.from===st)continue
         firstTaken[id]=i
         for(let j=i+1;j<seq.length;j++){
           const q=seq[j]
@@ -230,10 +232,10 @@ export function legLinks({run,from,to}:Leg){
 
 export type Change='board'|'transfer'|'finish'|'miss'|'cancel'
 
-export function missed(leg:Leg){
+export function missed(leg:Leg,sim?:Simulation){
   const {run,from}=leg,t=run.train
   return t.hold||t.hidden&&!t.clock?.waiting||!t.calls(from.index,run.dir)||t.trips>run.trip||t.trips===run.trip&&(
-    t.dir!==run.dir||(t.index-from.index)*t.dir>0||t.index===from.index&&t.departed
+    t.dir!==run.dir||(t.index-from.index)*t.dir>0||t.index===from.index&&(t.departed||!!sim&&t.calling&&sim.readyIn(t)<=doorCutoff)
   )
 }
 
@@ -279,7 +281,7 @@ export class Passenger {
     if(!leg)return
     const {run,from,to}=leg,t=run.train
     if(!this.boarded){
-      if(missed(leg)){this.reroute(from.st);return}
+      if(missed(leg,this.sim)){this.reroute(from.st);return}
       // Apply the same transfer time as the planner, measured from the
       // actual arrival. A late connection may leave before we reach it.
       if(t.hidden||this.sim.elapsed+1e-6<this.readyAt)return
@@ -303,7 +305,7 @@ export class Passenger {
       }else{
         this.transfers++
         this.readyAt=this.sim.elapsed+interchange(to.st)
-        if(missed(this.leg))this.reroute(to.st)
+        if(missed(this.leg,this.sim))this.reroute(to.st)
         else this.report?.('transfer',to.st)
       }
     }else if(t.dir!==run.dir||t.trips!==run.trip||!t.calls(to.index,run.dir)){

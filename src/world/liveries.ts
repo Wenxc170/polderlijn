@@ -5,7 +5,7 @@ import { dbPlate, headlights, wipers } from './stockDetails.ts'
 
 const white=0xf7f5ee,red=0xce202d,steel=0x808991,ink=0x28374a
 export const express=(m:Model)=>m==='ICE'||m==='ICE3'||m==='ICE4'
-export const suburban=(m:Model)=>m==='DBS'||m==='SBBA'||m==='SBHH'||m==='SBRR'||m==='SBMD'||m==='SBBR'||m==='AVG'||m==='CITYLINK'||m==='VARIO'||m==='RS1'
+export const suburban=(m:Model)=>m==='DBS'||m==='SBBA'||m==='SBHH'||m==='SBRR'||m==='SBMD'||m==='SBBR'||m==='AVG'||m==='BZB'||m==='CITYLINK'||m==='VARIO'||m==='RS1'
 export const regional=(m:Model)=>suburban(m)||['DBET','DB','RRX','ODEG','NEB','MEX','BRB','HLB','OEBB'].includes(m)
 export const hauled=(m:Model)=>['DBIC','IC2','DBRE','ME','RJ','DSB','PKP','CDR','FLX','MAV','HZ','SYLT'].includes(m)
 export const european=(m:Model)=>express(m)||regional(m)||hauled(m)||m==='SBB'||m==='WEST'||m==='HSB'
@@ -17,7 +17,7 @@ export const enginePaint:Partial<Record<Model,number>>={
 }
 export const entrances:Partial<Record<Model,number>>={
   DBET:0xe4e9e9,DBRE:0xf0eee6,DB:0xdce0e0,DBS:0xd4d8d7,SBBA:0x464344,SBHH:white,SBMD:0x227c6a,
-  AVG:0x303c44,CITYLINK:0x24467b,VARIO:0x394c70,RS1:0x224879,IC2:0xf4f5ec,DBIC:white,SBRR:0x7ca23a,RRX:0xea7528,ODEG:0x174938,ME:0xd2d8dd,
+  BZB:0xaccde6,AVG:0x303c44,CITYLINK:0x24467b,VARIO:0x394c70,RS1:0x224879,IC2:0xf4f5ec,DBIC:white,SBRR:0x7ca23a,RRX:0xea7528,ODEG:0x174938,ME:0xd2d8dd,
   MEX:0x414954,HLB:red,SBB:red,SBBR:red,BRB:0x2395cf,NEB:0x4d8cae,FLX:0xf3a321,CDR:0x1a72ba,
   WEST:0x63a939,PKP:0xd65d36,RJ:0x9c1b2f,OEBB:0xce2d34,HZ:0x356ba7,DSB:red,MAV:0x7292ae,HSB:0x812427
 }
@@ -67,6 +67,17 @@ export function sides(b:Batch,m:Model,x:number,z:number,span:number,deck:boolean
   const window=m==='PKP'?0x234975:m==='CDR'?0x1e5183:m==='RJ'?0x2e242a:m==='MAV'?0x9fc4e0:
     m==='HZ'?d.band:city?0x2e353b:m==='FLX'?0x245e43:0x243342
   stripe(2.477,1.257,window)
+  if(m==='BZB'){
+    stripe(1.357,.654,d.band)
+    stripe(1.726,.108,0x61c7e0)
+    stripe(3.17,.162,d.band)
+    for(let i=0;i<5;i++){
+      const x=end-1.65-i*1.29,h=i%2?.32:.44
+      b.beam([x-.67,1.09,z+s*.022],[x,1.09+h,z+s*.022],.075,white,.029)
+      b.beam([x,1.09+h,z+s*.022],[x+.67,1.09,z+s*.022],.075,white,.029)
+    }
+    return
+  }
   if(m==='CITYLINK'||m==='VARIO'||m==='RS1'){
     stripe(1.231,.487,d.band)
     stripe(3.172,.15,d.band)

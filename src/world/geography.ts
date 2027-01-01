@@ -4,6 +4,7 @@ import {stationData as data, benelux, germany, de, german, countries, centre} fr
 import {states} from '../data/germany.ts'
 import {southernOutline, southernWater} from '../data/basins.ts'
 import { KM, germanTerrain,terrain, ll, project, smooth, type XZ } from '../core/math.ts'
+import {outlets,outline} from '../data/outlets.ts'
 import type { Station } from '../core/network.ts'
 
 export const mapWidth=(germany?960:benelux?375:302)*KM,mapDepth=(germany?960:benelux?510:342)*KM
@@ -62,6 +63,16 @@ export class Geography {
         '6.167,51.37 6.208,51.325'
       ])draw(s,6.4)
     }
+    if(germany){
+      // Extend the model base only under the scenic tails. Waterways
+      // drawn afterwards still cut bridges through the new land.
+      g.strokeStyle='#ff4600';g.lineWidth=KM*2.55
+      for(const key of Object.keys(outlets)){
+        g.beginPath()
+        for(const p of outline(key))g.lineTo(p.x,p.z)
+        g.stroke()
+      }
+    }
     g.fillStyle='#ff8600'
     for(const path of southernOutline)draw(path)
     if(de){
@@ -79,8 +90,13 @@ export class Geography {
     for(const path of landforms)draw(path)
     g.fillStyle='#000'
     for(const path of marsh)draw(path)
-    if(de)for(const path of de.land.lakes)draw(path)
-    g.strokeStyle='#000'
+    // Mark freshwater before the blue channel is reused for density.
+    // Keep the red channel for land and the bridge tests.
+    if(de){
+      g.fillStyle='#0000ff'
+      for(const path of de.land.lakes)draw(path)
+    }
+    g.strokeStyle=de?'#0000ff':'#000'
     for(const [width,path] of waterways)draw(path,width)
     for(const [width,path] of southernWater)draw(path,width)
     if(de)for(const [width,path] of de.land.rivers)draw(path,width)
@@ -93,7 +109,15 @@ export class Geography {
       const {x,z}=project(...centre(code,station))
       g.fillStyle=de&&station[4]==='DE'?'#fffc00':'#ff8600'
       g.beginPath()
-      g.arc(x,z,+station[3]>=2?169:115,0,Math.PI*2)
+      if(de&&code==='DMLI'){
+        // The island runs east of the terminal. Leave the harbour mouth
+        // on the lake side, and form the neck of the railway causeway.
+        g.save();g.translate(x,z);g.rotate(-79*Math.PI/180)
+        for(const [u,v] of [[-104,33],[-103,-35],[-63,-74],[-9,-81],[39,-72],[87,-44],
+          [108,-30],[116,3],[98,18],[116,68],[112,122],[85,177],[57,205],
+          [30,195],[26,158],[30,118],[15,99],[-59,88]])g.lineTo(u,v)
+        g.closePath();g.restore()
+      }else g.arc(x,z,+station[3]>=2?169:115,0,Math.PI*2)
       g.fill()
     }
     if(de){
@@ -129,6 +153,10 @@ export class Geography {
     // image back to a second canvas buffer before the WebGL texture upload.
     const rgba=new Uint8Array(g.getImageData(0,0,this.size,this.depth).data.buffer)
     image.width=0
+    if(germany)for(let i=2;i<rgba.length;i+=4){
+      rgba[i+1]=rgba[i]
+      rgba[i]=0
+    }
     // Preserve the land and dyke channels. Blue carries a coarse density
     // field for the next level of detail, never the water decision.
     for(const [code,row] of Object.entries(data)){

@@ -18,7 +18,7 @@ export function dispenser(b:Batch,p:Props,x:number,z:number,snacks=false){
   prints(p).face(b,snacks?'vending':'ticket',x,1.003,front+.012,.865,1.709)
 }
 
-export function cabinet(b:Batch,p:Props,key:Poster|'departures'|'map',x:number,y:number,z:number,w:number,h:number,back=false){
+export function cabinet(b:Batch,p:Props,key:Poster|'departures'|'map'|'timetable',x:number,y:number,z:number,w:number,h:number,back=false){
   const dir=back?-1:1
   b.box(x,y,z,w+.131,h+.144,.12,frame)
   b.box(x,y+h*.5+.063,z+dir*.022,w+.19,.064,.196,metal)
@@ -26,7 +26,7 @@ export function cabinet(b:Batch,p:Props,key:Poster|'departures'|'map',x:number,y
   prints(p).face(b,key,x,y,z+dir*.074,w,h,back)
 }
 
-export function guide(b:Batch,p:Props,key:'trains'|'directions'|'exit'|'tunnel'|'cycle'|'help',x:number,y:number,z:number,w:number,h:number,back=false){
+export function guide(b:Batch,p:Props,key:'trains'|'directions'|'exit'|'tunnel'|'cycle'|'help'|'uitgang'|'sortie'|'both',x:number,y:number,z:number,w:number,h:number,back=false){
   b.box(x,y,z,w+.079,h+.082,.095,key==='exit'?frame:navy)
   prints(p).face(b,key,x,y,z+(back?-.063:.063),w,h,back)
   if(key==='cycle')prints(p).face(b,key,x,y,z+(back?.063:-.063),w,h,!back)

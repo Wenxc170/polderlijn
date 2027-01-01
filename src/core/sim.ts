@@ -1,11 +1,12 @@
-import { lane, loop, Link, Network, Station, type Service } from './network.ts'
-import { clamp, clock, KM, mod, Rng, type Pose } from './math.ts'
+import { lane, loop, bypass, Link, Network, Station, type Service } from './network.ts'
+import { clamp, clock, KM, mod, Rng, smooth, type Pose } from './math.ts'
 import { stock, type Model } from '../data/services.ts'
 import { working } from './working.ts'
 import { Weather, secondsPerTick } from './weather.ts'
 import { Roster,publicNumber,type Entry } from './almanac.ts'
 import { germany } from '../data/region.ts'
 import { DayPlan } from './dayplan.ts'
+import { adhesion,driveSpeed,metre,traction, type Traction } from './traction.ts'
 import { TrainClock,forecastClock } from './clockwork.ts'
 import { Reliability, type Frequency } from './reliability.ts'
 import { PlatformControl,hasTrack,published,trackFor,fixedRoad,splitHall } from './platforms.ts'
@@ -33,10 +34,16 @@ export type Run={train:Train,dir:number,number:string,schedule:Call[],trip:numbe
 export type BoardEntry={train:Train,floor:Station,index:number,dir:number,number:string,wait:number,time:string,platform:number,road:string,headsign:string,to:Station,via:Station[],estimated:boolean}
 const u=KM/3600
 export const carLength=17.3
+export const doorCutoff=.6 // seconds before departure when the doors are shut
 const halfBlock=53
 const brake=.215, accel=.162
 export const waitReasons={red:'等待信号',hold:'调度扣车',switch:'等待进路',fault:'区间封锁',dwell:'停站',run:'运行中',layover:'待发',off:'待命'}
 export type RunStatus=keyof typeof waitReasons
+const conflictNames={block:'前方闭塞占用',throat:'进路交叉',bay:'接车股道占用',
+  onward:'下一区间占用',opposing:'单线会车',overtake:'待避快车',exit:'出站进路优先',
+  berth:'终到股道待清空',points:'道岔锁定',works:'前方封锁',connecting:'后续进路占用'}
+type Conflict=keyof typeof conflictNames
+type Obstruction={kind:Conflict,at:Station,by?:Train}
 
 export let hiddenEpoch=0
 
@@ -49,6 +56,8 @@ export class Train {
   dir:number
   pos=0
   speed=0
+  acceleration=0
+  readonly drive:Traction
   private _hidden=false
   get hidden(){return this._hidden}
   set hidden(v:boolean){if(this._hidden!==v){this._hidden=v;hiddenEpoch++}}
@@ -72,6 +81,10 @@ export class Train {
   waitUntil=0
   delay=0
   status:RunStatus='run'
+  obstruction?:Obstruction
+  cautionAt=0
+  cautionEnd=0
+  cautionLink?:Link
   platform=lane
   entry=lane
   hasEntry=false
@@ -93,6 +106,7 @@ export class Train {
     this.id=id;this.line=line;this.index=index;this.dir=dir
     this.model=line.model
     this.stock=stock[this.model]
+    this.drive=traction(this.model)
     this.tier=/^(EST|ICE|TGV)$/.test(line.category)?4:
       /^(ECD|ICD|EC|ECE|RJ|RJX|FLX|WB)$/.test(line.category)?3:
       /^(IC|NJ|EN|ES|N)$/.test(line.category)?2:line.fast?1:0
@@ -145,7 +159,18 @@ export class Train {
   get from(){return this.line.nodes[this.index]}
   get floor(){return this.link.floor(this.from)}
   get target(){return this.line.nodes[this.index+(this.finished?-this.dir:this.dir)]}
-  get to(){return this.dir>0?this.line.nodes.at(-1)!:this.line.nodes[0]}
+  get to(){return this.dir>0?this.line.nodes[this.line.onward?.index??this.line.nodes.length-1]:this.line.nodes[0]}
+  get crossing(){
+    const b=this.line.onward
+    return !!b&&(this.index>b.index||this.index===b.index&&this.departed)
+  }
+  get visibleFraction(){
+    const b=this.line.onward
+    return b?1-smooth(b.fade,b.end,this.line.offset[this.index]+this.pos):1
+  }
+  // Station shortcuts cannot address a synthetic outlet node.
+  get publicStop(){return this.crossing?this.to:this.calling?this.from:this.next}
+  get nextName(){return this.crossing?this.duties[0]?.after[0]?.name||this.headsign:this.next.name}
   get headsign(){return this.duties[this.dir>0?0:1]?.after.at(-1)?.name||this.to.name}
   get origin(){return this.dir>0?this.line.nodes[0]:this.line.nodes.at(-1)!}
   get kmh(){return Math.round(this.speed/u/(this.clock?.legs[this.index]?.section.scale||1))}
@@ -153,9 +178,24 @@ export class Train {
   get reversed(){return this.from===this.link.b}
   get atStation(){return this.pos<.01 && !this.departed}
   get waitText(){
+    if(this.status==='red'&&this.obstruction)return conflictNames[this.obstruction.kind]
     if(this.status==='dwell'&&this.clock?.extraStop)return '延长停站'
     if(this.status==='dwell'&&this.index===0&&this.clock?.supply)return '车组晚到'
     return this.status==='layover'&&!this.calls(this.index)?'换向':waitReasons[this.status]
+  }
+  get motion(){
+    if(this.status!=='run')return this.waitText
+    if(this.acceleration>.048)return '牵引加速'
+    if(this.acceleration<-.105)return '制动减速'
+    if(this.acceleration<-.011)return '惰行'
+    return this.kmh?'巡航':'起步'
+  }
+  get signalDetail(){
+    const o=this.obstruction
+    if(this.status!=='red'||!o)return ''
+    const name=o.at.junction?'线路分岔处':o.at.name
+    const blocker=o.by&&!o.by.hidden&&o.by!==this?' · '+o.by.number:''
+    return name+' · '+conflictNames[o.kind]+blocker+' · 已等 '+Math.floor(this.stalled)+' 秒'
   }
   get punctual(){return this.delay<180}
   calls(i:number,dir=this.dir){
@@ -188,6 +228,7 @@ export class Train {
   get trackPos(){return this.reversed?this.remaining:this.pos}
   get underground(){return this.link.isUnderground(this.trackPos)}
   get distanceToStop(){
+    if(this.crossing)return this.line.onward!.end-this.line.offset[this.index]-this.pos
     return Math.abs(this.line.offset[this.index]-this.line.offset[this.nextIndex])-this.pos
   }
   speedOn(e:Link){
@@ -259,7 +300,7 @@ export class Simulation {
   initial:Train
   constructor(net:Network) {
     this.net=net
-    for(const s of net.controlPoints.flatMap(q=>q.groups)){
+    for(const s of net.controlPoints.flatMap(q=>q.groups).concat([...net.outlets.values()].map(e=>e.b))){
       this.platforms.set(s,new Map())
       this.passages.set(s,[])
     }
@@ -378,7 +419,7 @@ export class Simulation {
     for(const t of this.trains){t.hidden=true;if(t.clock)t.clock.waiting=false}
     for(const bays of this.platforms.values())bays.clear()
     for(const moves of this.passages.values())moves.length=0
-    this.originQueue.clear();this.expressApproach.clear();this.pathRequests.clear();this.waitingExit.clear();this.aheadBays.clear();this.blocks.clear();this.directions.clear();this.departureSlots.clear()
+    this.originQueue.clear();this.expressApproach.clear();this.pathRequests.clear();this.waitingExit.clear();this.waitingBranch.clear();this.aheadBays.clear();this.blocks.clear();this.directions.clear();this.departureSlots.clear()
     this.trains=[];this.extras.clear();this.ending.clear()
     this.tracks=new PlatformControl(this)
     this.arrivals=this.onTime=0
@@ -448,7 +489,7 @@ export class Simulation {
       // hub for an hour. Use the two loops first to preserve both mains.
       const long=(plan.marks[t.index]?.d??0)-now>=900&&floor.lanes.length>2&&!t.link.regionalLimit
       const bay=(long?[sign*loop,-sign*loop,sign*lane,-sign*lane]:ways).find(
-        b=>!pp.has(b)&&!this.aheadBays.get(floor)?.has(b)&&!this.passages.get(floor)!.some(r=>r.bay===b))
+        b=>(!st.directional||b*sign>0)&&!pp.has(b)&&!this.aheadBays.get(floor)?.has(b)&&!this.passages.get(floor)!.some(r=>r.bay===b))
       if(bay===undefined)return false
       t.platform=bay;t.pos=0;t.departed=false
       const slot=plan.marks[t.index]!
@@ -469,7 +510,8 @@ export class Simulation {
     const first=Math.max(0,Math.floor((pos-halfBlock)/e.span))
     const last=Math.min(e.blocks-1,Math.floor((pos+halfBlock+Math.min(52,speed*2.2))/e.span))
     const side=e.departingSide(t.from)
-    const ways=e.regionalLimit?[side*(t.useLoop(t.index)?loop:lane)]:
+    const ways=e.quad&&t.floor.centreIsland?[side*(t.calls(t.index)?lane:loop)]:
+      e.regionalLimit?[side*(t.useLoop(t.index)?loop:lane)]:
       e.mixedPower?[side*(/^S\d*$/.test(t.line.category)?loop:lane)]:
       e.quad?(t.line.fast&&!t.useLoop(t.index)?[side*lane,side*loop]:[side*loop,side*lane]):[side*lane]
     for(const bay of ways){
@@ -545,7 +587,7 @@ export class Simulation {
     this.nextMeeting=0
     const text=kind==='hold'?(t.hold?'已申请扣车':'已解除扣车'):(t.priority?'优先放行':'恢复正常顺序')
     const message=t.number+' · '+text
-    this.log((t.calling?t.from:t.next).code+'　'+message)
+    this.log(t.publicStop.code+'　'+message)
     return message
   }
   notice(text:string,i?:Incident){
@@ -611,14 +653,22 @@ export class Simulation {
     return Math.round(!t.clock&&(t.pos<157||t.remaining<157)?Math.min(5.55/u,limit):limit)
   }
   // A block remains reserved until the last bogie has cleared its signal.
+  // Report the blocking movement, not just the colour of the signal.
+  // Keep this only for the actual failed request, never for a free route
+  // found on a later candidate track or a past movement.
+  private blocked(t:Train,kind:Conflict,at:Station,by?:Train){
+    const old=t.obstruction
+    if(!old||old.kind!==kind||old.at!==at||old.by!==by)t.obstruction={kind,at,by}
+    return false
+  }
   private claim(t:Train,b:number) {
     const key=t.link.blockKey(t.from,b,t.platform)
     const owner=this.blocks.get(key)
-    if(owner&&owner!==t)return false
+    if(owner&&owner!==t)return this.blocked(t,'block',t.target,owner)
     if(!owner){
       this.blocks.set(key,t)
       t.occupied.push(key)
-      t.nextRelease=Math.min(t.nextRelease,(b+1)*t.link.span+halfBlock)
+      t.nextRelease=Math.min(t.nextRelease,(b+1)*t.link.span+t.half+2)
     }
     return true
   }
@@ -633,18 +683,19 @@ export class Simulation {
       }
     }
     for(let i=t.occupied.length-1;i>=0;i--){
-      const k=t.occupied[i],edge=(k%500+1)*e.span+halfBlock
+      const k=t.occupied[i],edge=(k%500+1)*e.span+t.half+2
       if(all || t.pos>edge){
         if(this.blocks.get(k)===t)this.blocks.delete(k)
         t.occupied.splice(i,1)
       }else next=Math.min(next,edge)
     }
-    if(all || !t._platCleared && t.pos>halfBlock){
-      t._platCleared=!all&&t.pos>halfBlock
+    const clear=t.clock?t.half+3:halfBlock
+    if(all || !t._platCleared && t.pos>clear){
+      t._platCleared=!all&&t.pos>clear
       const pf=this.platforms.get(t.floor)!
       if(pf.get(t.platform)===t){pf.delete(t.platform);this.tracks.release(t,t.from)}
     }
-    if(!t._platCleared)next=Math.min(next,halfBlock)
+    if(!t._platCleared)next=Math.min(next,clear)
     if(t.leaving){
       const edge=e.turnoutEnd(t.from)+t.half+3
       if(all||t.pos>edge)this.leaveRoute(t,t.from,false)
@@ -680,15 +731,15 @@ export class Simulation {
   // particular second move. Measure the actual swept paths in both levels.
   private releaseAt=new Map<number,number>()
   // Both ends and the direction matter. Each path uses 20 bits for
-  // the physical link, one for the end, two for the road and two for
-  // outgoing / incoming main / incoming outer. The pair fits in 50 bits.
+  // the physical link, one for the end, three for the road and two for
+  // outgoing / incoming main / incoming outer. The pair fits in 52 bits.
   private routeKey(st:Station,link:Link,b:number,arriving:boolean,from:number){
-    const laneKey=(b<0?0:1)+(Math.abs(b)===loop?2:0)
-    return link.id*32+(link.a===st?16:0)+laneKey*4+(arriving?link.quad&&Math.abs(from)===loop?2:1:0)
+    const laneKey=(b<0?0:1)+(Math.abs(b)===loop?2:Math.abs(b)===bypass?4:0)
+    return link.id*64+(link.a===st?32:0)+laneKey*4+(arriving?link.quad&&Math.abs(from)===loop?2:1:0)
   }
   private independent(st:Station,e:Link,bay:number,inbound:boolean,approach:number,r:Passage){
     const ahead=r.train.link!==r.link,source=ahead?r.train.entry:r.train.platform
-    const id=this.routeKey(st,e,bay,inbound,approach)*33554432+this.routeKey(st,r.link,r.bay,r.inbound,source)
+    const id=this.routeKey(st,e,bay,inbound,approach)*67108864+this.routeKey(st,r.link,r.bay,r.inbound,source)
     const tail=ahead?-1e8:(r.inbound?-r.train.remaining:r.train.pos)-r.train.half
     const known=this.releaseAt.get(id)
     if(known!==undefined)return tail>known
@@ -720,7 +771,20 @@ export class Simulation {
     if(inbound&&!t.hasEntry&&!t.priority&&this.waitingExit.size&&t.calls(t.index+1)){
       const r=this.waitingExit.get(st)
       if(r&&r.train!==t&&!r.train.departed&&r.train.from===st&&r.train._prio>t._prio&&r.link.port(st)===port&&
-         !this.independent(st,e,bay,true,t.link===e?t.platform:t.entry,r))return false
+         !this.independent(st,e,bay,true,t.link===e?t.platform:t.entry,r))return this.blocked(t,'exit',st,r.train)
+    }
+    if(inbound&&this.waitingBranch.size&&t.clock&&e===t.link&&!t.entering&&!t.priority&&
+       !t.calls(t.index+1)&&e.mode!=='single'&&!this.short(e,t)){
+      const q=this.waitingBranch.get(st),exit=t.line.links[t.index+1]
+      if(q&&q!==t&&q.target===st&&!q.entering&&q._prio>t._prio&&q.link.floor(st)===e.floor(st)&&
+         exit&&exit!==q.link&&exit.port(st)===q.link.port(st)&&exit.port(st)!==port&&exit.mode!=='single'){
+        const side=-q.link.departingSide(st),pf=this.platforms.get(q.link.floor(st))!
+        // A train with no free road cannot use the gap. Don't block an
+        // independently routed express, or a train clearing the junction.
+        const take=(!pf.has(side*lane)?side*lane:!pf.has(side*loop)?side*loop:0)
+        if(take&&!this.independent(st,q.link,take,true,q.platform,{train:t,link:exit,bay,inbound:false}))
+          return this.blocked(t,'connecting',st,q)
+      }
     }
     // Adjacent banks may have separate platforms yet their running lines
     // cross just outside the station. Test the full 3-D path, so a tunnel
@@ -728,7 +792,7 @@ export class Simulation {
     if(this.day&&(st.lower||st.wing)){
       for(const group of st.groups)if(group!==e.floor(st)){
         for(const r of this.passages.get(group)!){
-          if(r.train!==t&&!this.independent(st,e,bay,inbound,t.link===e?t.platform:t.entry,r))return false
+          if(r.train!==t&&!this.independent(st,e,bay,inbound,t.link===e?t.platform:t.entry,r))return this.blocked(t,'throat',st,r.train)
         }
       }
     }
@@ -744,15 +808,15 @@ export class Simulation {
           const q=r.train,leg=q.index+(r.link===q.link?1:2)
           const exit=q.line.links[leg]
           if(exit&&exit!==e&&exit.port(st)===port&&!q.calls(leg)&&
-             !this.independent(st,e,bay,true,t.link===e?t.platform:t.entry,{train:q,bay:r.bay,link:exit,inbound:false}))return false
+             !this.independent(st,e,bay,true,t.link===e?t.platform:t.entry,{train:q,bay:r.bay,link:exit,inbound:false}))return this.blocked(t,'connecting',st,q)
         }
         continue
       }
       // Two opposing trains can pass on separate main tracks. A crossover,
       // converging branch or single-line points require an exclusive route.
-      if(e.mode==='single'||r.link.mode==='single')return false
+      if((e.mode==='single'||r.link.mode==='single')&&(!this.day||e===r.link))return this.blocked(t,'opposing',st,r.train)
       if(this.day){
-        if(!this.independent(st,e,bay,inbound,t.link===e?t.platform:t.entry,r))return false
+        if(!this.independent(st,e,bay,inbound,t.link===e?t.platform:t.entry,r))return this.blocked(t,'throat',st,r.train)
         continue
       }
       if((bay*port*e.handed>0)===inbound||(r.bay*port*r.link.handed>0)===r.inbound)return false
@@ -813,6 +877,7 @@ export class Simulation {
   // Give an overdue departure a chance to clear the crossover. Do not
   // borrow a block or displace an opposing train that already owns a path.
   private waitingExit=new Map<Station,Passage>()
+  private waitingBranch=new Map<Station,Train>()
   private pathRequests=new Map<Station,Train[]>()
   private originQueue=new Map<number,Train>()
   // At the last passing loop, a local can leave several minutes before
@@ -849,7 +914,7 @@ export class Simulation {
   private planPriorities(){
     this.originQueue.clear()
     this.expressApproach.clear()
-    this.pathRequests.clear();this.waitingExit.clear()
+    this.pathRequests.clear();this.waitingExit.clear();this.waitingBranch.clear()
     if(!this.day)return
     for(const t of this.trains){
       // A continuous stream of stopping trains can take the departure loop
@@ -866,6 +931,15 @@ export class Simulation {
         this.waitingExit.set(t.from,{train:t,link:t.link,bay:t.platform,inbound:false})
       }
       if(!t.clock||t.hidden||t.finished||!t.departed)continue
+      // At an unseparated fork, an endless procession of through moves
+      // can book the next exit before the preceding one has cleared. Give
+      // one waiting branch the next gap, without cancelling a locked path.
+      if(t.stalled>75&&!t.entering&&!t.hasEntry&&t.obstruction?.at===t.target&&
+         (t.obstruction.kind==='connecting'||t.obstruction.kind==='throat')&&
+         !t.calls(t.index+1)&&t.link.mode!=='single'&&t.link.floor(t.target).edges.length>2&&
+         !this.faultFor.has(t.link)&&!this.waitingBranch.has(t.target)){
+        this.waitingBranch.set(t.target,t)
+      }
       const tier=t.priority?5:t.tier
       if(tier<2)continue
       if(tier>=4&&t.dir===1&&t.stalled<40){
@@ -893,7 +967,10 @@ export class Simulation {
   }
   private yieldFor(t:Train,st:Station,e:Link,bay:number,leaving:boolean){
     if(!t.clock||t.priority||t.tier>=4||e.mode==='single')return false
-    if(leaving&&this.avoidCatch(t,e,bay))return true
+    if(leaving&&this.avoidCatch(t,e,bay)){
+      this.blocked(t,'overtake',st,this.expressApproach.get(e.blockKey(st,0))?.train)
+      return true
+    }
     if(t.stalled>=150)return false
     const floor=e.floor(st),other=this.pathRequests.get(floor)
     if(!other)return false
@@ -912,20 +989,22 @@ export class Simulation {
         const take=q.hasEntry?q.entry:-q.link.departingSide(st)*lane
         if(!q.hasEntry&&this.platforms.get(floor)!.has(take))continue
         if(e.quad&&Math.abs(bay)!==Math.abs(take))continue
-        if(eta<(lastLoop?132:Math.min(104,(e.span+halfBlock)/Math.max(2.3,t.maxSpeed*u*.72)+36)))return true
+        if(eta<(lastLoop?132:Math.min(104,(e.span+halfBlock)/Math.max(2.3,t.maxSpeed*u*.72)+36))){
+          this.blocked(t,'overtake',st,q);return true
+        }
       }else{
         // If both trains share the inbound track it is the leader that
         // must clear. On different branches protect the imminent crossing.
-        if(q.link===e||q.link.port(st)!==e.port(st)||q.hasEntry||!this.clearAhead(q.link,q.from,q.platform,q))continue
+        if(q.link===e||q.link.port(st)!==e.port(st)||q.hasEntry||this.aheadTrain(q.link,q.from,q.platform,q))continue
         const open=-q.link.departingSide(st)*lane
         if(bay!==open||this.platforms.get(floor)!.has(open))continue
-        if(eta<(q.tier===4?75:45))return true
+        if(eta<(q.tier===4?75:45)){this.blocked(t,'overtake',st,q);return true}
       }
     }
     return false
   }
   private choice(t:Train,st:Station,e:Link,checkRoute:boolean){
-    if((st.code==='BFBMZ'||st.code==='BFSR')&&!this.terminalSlot(t,st))return 0
+    if((st.code==='BFBMZ'||st.code==='BFSR')&&!this.terminalSlot(t,st)){this.blocked(t,'berth',t.to);return 0}
     const floor=e.floor(st),platform=this.platforms.get(floor)!
     const side=-e.departingSide(st), normal=lane*side, alternate=loop*side
     const more=floor.lanes.length>2
@@ -942,7 +1021,8 @@ export class Simulation {
     const relief=after?.quad&&t.useLoop(idx)
     const segregated=floor.onArches&&(e.mixedPower||after?.mixedPower)&&more&&!change&&!diverted
     const paired=more&&after?.regionalLimit&&!reversing
-    const preferred=paired?(relief?alternate:normal):segregated?(/^S\d*$/.test(t.line.category)?alternate:normal):(change||diverted||straight||relief)?alternate:normal
+    const preferred=floor.crossingDeck?(t.calls(idx)?alternate:normal):
+      paired?(relief?alternate:normal):segregated?(/^S\d*$/.test(t.line.category)?alternate:normal):(change||diverted||straight||relief)?alternate:normal
     // A single-track approach books a bay before entering the section.
     // Its long occupation belongs on a loop, never on both through tracks.
     // Large through hubs can still have a full terminal's worth of local
@@ -958,11 +1038,16 @@ export class Simulation {
     // When a pair of sleepers joins or splits, both loops can be occupied
     // for an hour. A train held at the entrance may use a vacant reversible
     // through track. The crossover still needs its full interlocked route.
-    const bidirectional=more&&!!t.clock&&!segregated&&!paired&&t.stalled>96&&
-      e.mode!=='single'&&[...platform.values()].some(q=>q.atStation&&this.readyIn(q)>180)
+    // Never borrow the opposite road inside the short six-track
+    // North–South connection. A through arrival on the wrong side can
+    // trap a train at the other end of the same pair of points.
+    const bidirectional=more&&!!t.clock&&!st.directional&&!segregated&&!paired&&
+      e.mode!=='single'&&t.stalled>32&&[...platform.values()].some(q=>q.atStation&&this.readyIn(q)>56)
     if(bidirectional||floor.edges.length===1||floor.edges.every(d=>d.port(st)===e.port(st)))lanes.push(...(more?[-alternate,-normal]:[-normal]))
-    const onward=checkRoute&&after?.quad&&!reversing&&!t.calls(idx)&&!segregated
-    let fallback=0
+    if(floor.centreIsland&&!t.calls(idx)&&!reversing&&e.quad)lanes.unshift(alternate)
+    if(floor.fastPair&&!t.calls(idx)&&!reversing)lanes.unshift(bypass*side)
+    const onward=checkRoute&&after&&!reversing&&!t.calls(idx)&&!segregated
+    let fallback=0,occupant:Train|undefined
     for(const l of lanes){
       if(paired&&l!==preferred)continue
       // Give the next free loop to that origin. Preserve existing reservations,
@@ -970,31 +1055,49 @@ export class Simulation {
       if(l===alternate&&!reversing&&after?.quad&&!t.priority&&t.tier<2&&t.stalled<96&&
          this.originQueue.get(after.blockKey(st,0,loop))?.hidden)continue
       if(segregated&&!reversing&&l!==preferred&&t.stalled<14)continue
-      if(platform.has(l)||this.aheadBays.get(floor)?.has(l)||checkRoute&&!this.routeClear(t,st,e,l,true))continue
+      const held=platform.get(l)
+      if(held||this.aheadBays.get(floor)?.has(l)){
+        occupant??=held??this.passages.get(floor)?.find(r=>r.bay===l)?.train
+        continue
+      }
+      if(checkRoute&&!this.routeClear(t,st,e,l,true))continue
       // Do not route a through train behind an occupied departure when
       // the other track and its points are clear.
       if(checkRoute&&e===t.link&&this.yieldFor(t,st,e,l,false))continue
-      if(!onward||!this.blocks.has(after.blockKey(st,0,l))&&this.routeClear(t,st,after,l,false))return l
+      if(!onward||(!after.quad||!this.blocks.has(after.blockKey(st,0,l)))&&this.routeClear(t,st,after,l,false))return l
       fallback ||= l
     }
+    if(!fallback&&!t.obstruction)this.blocked(t,'bay',st,occupant)
     return fallback
   }
   // A long junction can now span more than one block. Do not let a
   // following train lock the arrival throat in front of a train it is
   // still following. The other running pair remains available to pass.
-  private clearAhead(e:Link,from:Station,bay:number,t?:Train){
+  private aheadTrain(e:Link,from:Station,bay:number,t?:Train){
     for(let i=t?Math.floor(t.pos/e.span):0;i<e.blocks;i++){
       const owner=this.blocks.get(e.blockKey(from,i,bay))
-      if(owner&&owner!==t)return false
+      if(owner&&owner!==t)return owner
     }
-    return true
   }
   private reserveStation(t:Train,lock=true){
     if(t.entering||t.hasEntry&&!lock)return true
-    if(this.day&&t.link.blocks>1&&!this.clearAhead(t.link,t.from,t.platform,t))return false
+    if(this.day&&t.link.blocks>1){
+      const leader=this.aheadTrain(t.link,t.from,t.platform,t)
+      if(leader)return this.blocked(t,'block',t.target,leader)
+    }
     const st=t.target
+    const old=t.hasEntry?t.entry:0
     if(t.hasEntry){
-      if(!this.routeClear(t,st,t.link,t.entry,true))return false
+      if(!this.routeClear(t,st,t.link,t.entry,true)){
+        // A berth request is not a locked route. Before the train reaches
+        // the points it can move to another reachable, unoccupied arrival
+        // track. Never drop the original reservation on a failed request.
+        if(!t.clock||!t.calls(t.index+1)||t.remaining<=t.half+125||
+          this.tracks.requested(t,st)||t.link.mode==='single')return false
+        const other=this.choice(t,st,t.link,true)
+        if(!other)return false
+        t.entry=other
+      }
     }else{
       const slot=this.choice(t,st,t.link,lock)
       if(!slot)return false
@@ -1019,13 +1122,52 @@ export class Simulation {
         if((pastHome||funnel)&&!this.runThrough(t,after))return false
       }
     }
-    if(!t.hasEntry){
-      this.platforms.get(t.link.floor(st))!.set(t.entry,t)
+    if(!t.hasEntry||old!==t.entry){
+      const berths=this.platforms.get(t.link.floor(st))!
+      if(old&&berths.get(old)===t)berths.delete(old)
+      berths.set(t.entry,t)
       t.hasEntry=true
       this.tracks?.receive(t,st)
     }
     if(lock)this.setRoute(t,true)
     return true
+  }
+  // Estimate when an observed train will clear the requested resource.
+  // This is an advisory for the driver only. The interlocking still checks
+  // the actual tail, fouling point, direction, route and berth at every grant.
+  private releaseIn(q:Train,st:Station){
+    if(q.finished||q.hold)return q.hold?120:Math.max(0,q.waitUntil-this.elapsed)
+    if(!q.departed&&q.calling){
+      const unit=metre*(q.clock?.legs[q.index]?.section.scale||1)
+      return this.readyIn(q)+Math.sqrt(2*(q.half+4)/(unit*q.drive.starting))
+    }
+    const d=q.from===st?q.link.turnoutEnd(st)+q.half-q.pos:q.remaining+q.half
+    const travel=Math.max(0,d)/Math.max(1.5,q.speed)
+    const stop=q.target===st?q.clock?.marks[q.index+1]:null
+    return stop?Math.max(travel,stop.d-this.elapsed)+15:travel
+  }
+  // Read the distant signal before asking for a route. A train approaching
+  // a busy junction can roll behind the leader instead of racing to a stop.
+  // Probing is infrequent and never acquires a platform or a block.
+  private approach(t:Train,d:number,decel:number,unit:number,hard:boolean){
+    const e=t.link,st=t.target
+    if(e!==t.cautionLink){t.cautionLink=e;t.cautionEnd=t.cautionAt=0}
+    if(this.elapsed>=t.cautionAt){
+      t.cautionAt=this.elapsed+2
+      let q=t.obstruction?.by
+      if(!hard){
+        if(t.hasEntry?this.routeClear(t,st,e,t.entry,true):this.choice(t,st,e,true))q=undefined
+        else q=t.obstruction?.by
+      }
+      const wait=q&&q!==t&&!q.hidden?Math.min(100,this.releaseIn(q,st)+2):0
+      t.cautionEnd=this.elapsed+wait
+    }
+    const time=t.cautionEnd-this.elapsed
+    if(time<=2||d<=0)return Infinity
+    // Approach at a useful running speed or brake to a genuine stop.
+    // The minimum advisory is 18 km/h, never a sustained crawl at red.
+    const v=Math.max(unit*5,d/time)
+    return Math.sqrt(v*v+Math.max(0,2*decel*.32*(d-v*5)))
   }
   private short(e:Link,t:Train){
     return e.length<e.clearA+e.clearB+2*t.half+34
@@ -1069,15 +1211,15 @@ export class Simulation {
       const edge=links[t.dir===1?i:i-1]
       if(!edge||edge.mode!=='single')break
       let lock=this.directions.get(edge)
-      if(lock?.next&&lock.from===nodes[i]&&!lock.trains.has(t))return false
+      if(lock?.next&&lock.from===nodes[i]&&!lock.trains.has(t))return this.blocked(t,'opposing',nodes[i],lock.next.trains.values().next().value)
       if(lock&&lock.from!==nodes[i]){
         if(i!==start){
           if(lock.next?.trains.has(t))continue
-          if(!this.afterLocal(t,i,edge,lock))return false
+          if(!this.afterLocal(t,i,edge,lock))return this.blocked(t,'opposing',nodes[i],lock.trains.values().next().value)
           if(book)lock.next={from:nodes[i],trains:new Set([t])}
           continue
         }
-        if(!this.canMeet(t,i,edge,lock))return false
+        if(!this.canMeet(t,i,edge,lock))return this.blocked(t,'opposing',nodes[i],lock.trains.values().next().value)
         if(book)this.directions.set(edge,lock={from:nodes[i],trains:new Set(),next:lock})
       }
       if(book){
@@ -1091,7 +1233,11 @@ export class Simulation {
   private reserveInitial(t:Train){
     if(t.link.mode==='single'&&!this.direction(t,false))return false
     const leaving=t.pos<t.link.turnoutEnd(t.from)+t.half+3
-    const entering=t.remaining<t.link.turnoutEnd(t.target)+t.half+65
+    // A seek must honour the same atomic double-ended lock as departure.
+    // Otherwise two opposed movements can both be placed between the
+    // overlapping home signals, each holding the other's exit.
+    const entering=t.remaining<t.link.turnoutEnd(t.target)+t.half+65||
+      !!t.clock&&leaving&&this.short(t.link,t)
     if(leaving&&!this.routeClear(t,t.from,t.link,t.platform,false))return false
     if((entering||t.link.mode==='single')&&!this.reserveStation(t,entering))return false
     if(t.link.mode==='single')this.direction(t,false,true)
@@ -1130,7 +1276,8 @@ export class Simulation {
       t.status='fault';return false
     }
     const key=t.link.blockKey(t.from,0,t.platform)
-    if(this.blocks.has(key)&&this.blocks.get(key)!==t){t.status='red';return false}
+    const owner=this.blocks.get(key)
+    if(owner&&owner!==t){t.status='red';return this.blocked(t,'block',t.from,owner)}
     if(t.link.mode==='single'&&!this.direction(t,false)){t.status='red';return false}
     if(t.calling&&this.yieldFor(t,t.from,t.link,t.platform,true)){t.status='red';return false}
     if(!this.routeClear(t,t.from,t.link,t.platform,false)){t.status='red';return false}
@@ -1162,9 +1309,18 @@ export class Simulation {
     const issue=this.faultFor.get(e)
     if(!b && (sw && sw.link.main!==e.main || issue && !incidents[issue.type][3]))return 0
     const owner=this.blocks.get(e.blockKey(from,b,bay))
-    if(owner&&(owner.from!==from||owner.pos+owner.half>=(b?b*e.span-1:54)))return 0
-    if(!b&&this.passages.get(e.floor(from))!.some(r=>r.link.port(from)===e.port(from)&&r.train!==owner&&
-      (r.link!==e||!r.inbound&&(!e.quad||Math.abs(r.bay)===Math.abs(bay)))))return 0
+    if(owner&&(owner.from!==from||owner.pos+owner.half>=(b?b*e.span-1:e.signalPost(from))))return 0
+    if(!b){
+      const road=owner?.from===from?owner.platform:e.departingSide(from)*Math.abs(bay)
+      const floor=e.floor(from)
+      for(const group of from.lower||from.wing?from.groups:[floor]){
+        for(const r of this.passages.get(group)!){
+          if(r.train===owner||group===floor&&r.link.port(from)!==e.port(from))continue
+          if(this.day?!this.independent(from,e,road,false,road,r):
+            r.link!==e||!r.inbound&&(!e.quad||Math.abs(r.bay)===Math.abs(bay)))return 0
+        }
+      }
+    }
     if(issue||this.blocks.has(e.blockKey(from,b+1,bay)))return 1
     return 2
   }
@@ -1175,15 +1331,20 @@ export class Simulation {
   private runThrough(t:Train,next:Link){
     if(t.through)return true
     const st=t.target,bay=t.entry,key=next.blockKey(st,0,bay)
-    if(this.blocks.has(key))return false
+    const owner=this.blocks.get(key)
+    if(owner)return this.blocked(t,'onward',st,owner)
     if(next.mode==='single'&&!this.direction(t,true))return false
     const sw=this.switchFor(st,next,t),issue=this.faultFor.get(next)
-    if(sw&&sw.link.main!==next.main||issue&&!incidents[issue.type][3]&&!(issue.type==='wire'&&!t.line.electric))return false
+    if(sw&&sw.link.main!==next.main)return this.blocked(t,'points',st)
+    if(issue&&!incidents[issue.type][3]&&!(issue.type==='wire'&&!t.line.electric))return this.blocked(t,'works',st)
     if(!this.routeClear(t,st,next,bay,false))return false
     const short=this.short(next,t),far=next.other(st)
     let slot=0
     if(short||next.mode==='single'){
-      if(short&&next.blocks>1&&!this.clearAhead(next,st,bay))return false
+      if(short&&next.blocks>1){
+        const leader=this.aheadTrain(next,st,bay)
+        if(leader)return this.blocked(t,'onward',far,leader)
+      }
       slot=this.choice(t,far,next,short)
       if(!slot)return false
       if(short&&!far.junction&&!t.calls(t.index+2)){
@@ -1226,7 +1387,7 @@ export class Simulation {
     if(sw&&sw.link.main!==next.main||fault&&!incidents[fault.type][3])return true
     if(!this.routeClear(t,t.target,next,t.entry,false))return true
     const short=this.short(next,t)
-    if(short&&this.day&&next.blocks>1&&!this.clearAhead(next,t.target,t.entry))return true
+    if(short&&this.day&&next.blocks>1&&this.aheadTrain(next,t.target,t.entry))return true
     if((next.mode==='single'||short)&&!this.choice(t,next.other(t.target),next,short))return true
     return false
   }
@@ -1264,7 +1425,7 @@ export class Simulation {
     t.entry=-t.link.departingSide(t.target)*lane
     t.departed=false;t.hasEntry=false
     if(planned){
-      t.speed=0
+      t.speed=0;t.acceleration=0
       t.lastCalled=st;t.callTime=this.elapsed
       t.status='dwell'
       const layover=end ? 76 : st.rank===3 ? 54 : st.rank===2?36:24
@@ -1527,6 +1688,7 @@ export class Simulation {
     return true
   }
   private advance(t:Train,dt:number){
+    t.obstruction=undefined
     if((t.hidden||t.finished||t.extra&&this.finishedExtras.has(t))&&!this.activate(t))return
     if(!t.departed){
       if(this.elapsed<t.waitUntil){
@@ -1544,22 +1706,33 @@ export class Simulation {
     const e=t.link,rem=e.length-t.pos,target=t.target
     const program=t.clock,seg=program?.legs[t.index],profile=seg?.section
     const scale=profile?.scale||1,limit=this.factor(t,e)*scale
-    const decel=seg?Math.max(brake*scale*(profile?.path?scale:1),seg.limit*seg.section.rate/seg.section.down*1.12):brake
-    const traction=seg?Math.max(accel*scale*(profile?.path?scale:1),seg.limit*seg.section.rate/seg.section.up*1.12):accel
-    const brakeDist=t.speed*t.speed/(2*decel)
+    const unit=metre*scale
+    const grip=adhesion(this.weather.mode,this.faultFor.size>0&&this.faultFor.get(e)?.type==='leaves')
+    const decel=unit*t.drive.brake*Math.sqrt(grip)
+    const comfortable=decel*.94
+    const brakeDist=t.speed*t.speed/(2*comfortable)+t.speed*1.85
     let obstacle=1e8
     const b=Math.floor(t.pos/e.span)
     // At 300 km/h the braking distance can cover several blocks.
-    for(let j=b+1;j<e.blocks&&j*e.span-t.pos<brakeDist+halfBlock+50;j++){
+    const nose=t.half+3
+    for(let j=b+1;j<e.blocks&&j*e.span-t.pos<brakeDist+nose+24;j++){
       if(this.claim(t,j))continue
-      obstacle=j*e.span-t.pos-halfBlock
+      obstacle=j*e.span-t.pos-nose
       break
     }
     const stopLine=e.turnoutEnd(target)+t.half+5
-    if(program&&!t.hasEntry&&(t.tier>=3||t.priority)&&!target.junction&&program.marks[t.index+1]&&t.speed>1&&
+    const distance=rem-stopLine
+    let caution=Infinity
+    const finalStretch=!!t.line.onward&&t.index===t.line.links.length-1
+    if(!finalStretch&&program&&!t.entering&&t.speed>2&&distance>brakeDist+24&&
+       distance<brakeDist+24+Math.max(t.speed*42,105)&&obstacle===1e8){
+      caution=this.approach(t,distance,decel,unit,false)
+      t.obstruction=undefined
+    }
+    if(obstacle===1e8&&program&&!t.hasEntry&&(t.tier>=3||t.priority)&&!target.junction&&program.marks[t.index+1]&&t.speed>1&&
         rem<stopLine+brakeDist+24+t.speed*(t.tier>=4?31:16)&&rem>=stopLine+brakeDist+24&&
         e.floor(target).lanes.length>2)this.reserveStation(t,false)
-    if(rem<stopLine+brakeDist+24&&!t.entering&&!this.reserveStation(t)){
+    if(!finalStretch&&obstacle>=rem-stopLine&&rem<stopLine+brakeDist+24&&!t.entering&&!this.reserveStation(t)){
       // A train at the home signal can queue for a platform while the
       // points are still locked for a different movement. This prevents
       // trains on more distant branches repeatedly taking its path.
@@ -1575,33 +1748,45 @@ export class Simulation {
         if(rem<home+brakeDist+35&&!this.runThrough(t,next))obstacle=Math.min(obstacle,rem-home)
       }
     }else stop=rem<Math.max(286,brakeDist+30)&&this.needsStop(t)
+    if(obstacle<1e8&&program&&obstacle>5)caution=this.approach(t,obstacle,decel,unit,true)
     const available=Math.min(obstacle,stop?rem:1e9)
     const cap=Math.sqrt(2*decel*Math.max(0,available))
-    let v=Math.min(limit,cap)
+    let v=Math.min(limit,cap,caution)
     if(t.extra){
       const due=(t.extra.times[t.nextIndex]?.a||0)-this.elapsed
       if(due>24)v=Math.min(v,Math.max(3.1,t.distanceToStop/(due-21)*1.06))
     }
     if(program){
-      v=Math.min(v,program.command(t.index,t.pos,this.elapsed-program.carry,dt))
-      if(seg&&seg.exit<seg.limit)v=Math.min(v,Math.sqrt((seg.exit*scale)**2+.34*scale*Math.max(0,rem-dt*t.speed)))
+      v=Math.min(v,program.command(t.index,t.pos,this.elapsed-program.carry,dt,t.speed))
     }
     else if(rem<157||t.pos<157)v=Math.min(v,5.55)
     const v0=t.speed
-    t.speed=clamp(v,Math.max(0,v0-decel*dt),v0+traction*dt)
+    const safe=Math.min(cap,profile?.authority??Infinity,limit)
+    t.speed=driveSpeed(t,v0,v,dt,unit,profile?.grade??0,grip,safe)
     const delta=clamp((t.speed+v0)*.5*dt,0,Math.max(0,Math.min(rem,obstacle)))
     t.pos+=delta;t.meters+=delta/KM*1000
     t.status=obstacle<=.15?'red':'run'
+    if(t.status!=='red')t.obstruction=undefined
     if(program){
-      if(t.status==='red'){t.speed=0;t.stalled+=dt}else t.stalled=0
+      if(t.status==='red'){t.speed=t.acceleration=0;t.stalled+=dt}else t.stalled=0
       t.delay=program.lag(t.index,t.pos,this.elapsed)
     }else if(t.status==='red'){
-      t.speed=0;t.delay+=dt;t.stalled+=dt
+      t.speed=t.acceleration=0;t.delay+=dt;t.stalled+=dt
     }else {
       t.stalled=0
       const weatherMargin=this.faultFor.has(e)?1:.38
       const extra=weatherMargin*Math.max(0,1-limit/(Math.min(t.stock.max,e.speed)*u)-.102)
       t.delay=Math.max(0,t.delay+dt*(extra-(extra?.008:.058)))
+    }
+    if(finalStretch&&t.visibleFraction<=0){
+      // Leave the world at line speed. Release any short-block lookahead
+      // reservation, but never book an arrival at a fictitious station.
+      this.onAlight?.(t)
+      this.release(t,true)
+      const bay=this.platforms.get(e.floor(target))
+      if(bay?.get(t.entry)===t){bay.delete(t.entry);this.tracks.release(t,target)}
+      this.day!.retire(t);this.ending.add(t)
+      return
     }
     if(t.pos>t.nextRelease)this.release(t)
     if(e.length-t.pos<.025 && (t.entering||this.reserveStation(t))){

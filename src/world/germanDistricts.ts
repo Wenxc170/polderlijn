@@ -1,6 +1,7 @@
 import { Batch, labelTexture, placard, type Pt } from './kit.ts'
 import type { Props } from './props.ts'
-import { airportDE,type Station } from '../core/network.ts'
+import { airportDE,type Station,type Network } from '../core/network.ts'
+import {urbanProfile,type UrbanFacade} from './stationProfiles.ts'
 import { germanAirport } from './germanAirports.ts'
 import { marienplatz } from './germanSquares.ts'
 import { street,water,archBridge } from './streets.ts'
@@ -15,6 +16,7 @@ import {garden,urbanFront} from './stationPlots.ts'
 import {inOpening,pedestrian,stationFrontages,wohnstrasse} from './germanBlocks.ts'
 import {headSquare,prepareSquare} from './headSquare.ts'
 import {bridgesWest,southLanding} from './munichRoads.ts'
+import {germanSight} from './germanSights.ts'
 import {scenicVillage} from './moselAlps.ts'
 import {northernHall} from './northernHalls.ts'
 
@@ -42,26 +44,90 @@ function spree(st:Station,b:Batch,p:Props,w:Batch,gl:Batch){
   }
   // Small Reichstag silhouette on the far bank: four corner pavilions,
   // recessed colonnade, and a double spiral inside a transparent dome.
-  const x=43,v=123
+  const x=11,v=110
   if(p.plot!(x,v,24)){
+    // Terraces descend to a paved fan at the river walk.
+    b.box(x,y-.09,v,52.15,.488,41.96,0xb5ac9a)
+    b.box(x,y-.119,v+38.007,62.661,.413,34.479,0xc3bca6)
+    b.slab(x,y+.106,v+38.228,51.439,25.339,0x8fa75b)
+    for(const s of [-1,1]){
+      for(let j=-2;j<=2;j++){
+        const a=x+s*29.996,z=v+30.488+6.037*j
+        p.tree(a,y+.108,z,6.062+Math.sin(j),'park')
+        p.tree(a,y+.063,v-4+j*7.33,7.419+Math.sin(j+s),j===0?'pink':'park')
+        if(j%2===0)b.box(a-s*2.271,y+.317,z,.527,.511,3.787,0x92604a)
+        p.person(a-s*3.11,y+.108,z+1.797,j*1.311+s)
+      }
+      b.slab(x+26.919*s,y+.099,v+4.198,3.523,33.618,0xbfb69f)
+      b.slab(x+20.854*s,y+.127,v+38.594,1.255,26.324,0xbaa982)
+      for(let i=0;i<5;i++)p.person(x+(13.418-5.38*i)*s,y+.109,v+23.693+Math.cos(i*3.65+s),i*2.134)
+    }
+    for(let j=-4;j<=4;j++)b.slab(x+j*4.6,y+.111,v+22.428,.126,3.771,cream)
+    b.box(x,y+.792,v,46.31,1.411,27.96,stone)
     b.box(x,y+5.548,v,45.6,11.489,27.342,0xccb693)
+    for(const h of [1.681,8.427,10.691,11.231])b.box(x,y+h,v,46.55,.338,27.86,cream)
+    const tablet=labelTexture(1024,86,g=>{
+      g.fillStyle='#c7ae82';g.fillRect(0,0,1024,86)
+      g.fillStyle='#503d2d';g.font='bold 60px Georgia';g.textAlign='center'
+      g.fillText('D E M   D E U T S C H E N   V O L K E',512,65,983)
+    })
     for(const q of [-1,1])for(const s of [-1,1]){
       const u=x+q*19.144,r=v+s*10.068
       b.box(u,y+7.669,r,8.896,15.804,8.852,stone)
       b.box(u,y+15.376,r,9.504,.85,9.544,cream)
       b.box(u,y+16.524,r,7.595,1.51,7.604,slate)
+      b.box(u,y+17.362,r,5.89,.359,5.914,0x263c42)
+      for(const h of [1.612,5.72,10.738,14.235])b.box(u,y+h,r,9.217,.237,9.045,cream)
+      for(const angle of [0,pi*.5,pi,pi*1.5])b.at(u,y,r,angle,()=>{
+        for(let j=-1;j<=1;j++){
+          const a=j*2.34
+          for(let i=0;i<3;i++){
+            const height=i===2?1.631:i===1?3.295:2.716
+            const center=[3.658,8.247,12.546][i]
+            b.box(a,center,4.45,1.256,height,.105,soot,i===1?.367:.12)
+            b.box(a,center,4.531,.083,height,.087,cream)
+            b.box(a,center+.31,4.558,1.293,.095,.067,stone)
+            b.box(a,center-height*.5-.081,4.628,1.613,.161,.348,cream)
+          }
+        }
+        for(const k of [-1,1])b.box(k*3.67,8.44,4.534,.466,12.839,.263,cream)
+      })
       banner(b,u,y+16.968,r)
     }
     for(const k of [-1,1]){
       b.box(x,y+6.247,v+k*13.726,26.841,9.286,.251,soot)
       for(let j=-5;j<=5;j++)b.cylinder(x+j*2.386,y+6.22,v+14.916*k,.514,9.78,cream)
       b.box(x,y+11.437,v+14.787*k,27.73,1.61,4.28,stone)
-      b.extrudeX(x-11.031,x+11.031,[[y+11.93,v+k*16.432],[y+12.86,v+k*12.939],[y+11.93,v+k*9.49]],0xa39578)
+      const z=v+k*16.995
+      b.face([x-13.241,y+12.161,z],[x,y+14.811,z],[x+13.241,y+12.161,z],null,stone)
+      for(const s of [-1,1]){
+        b.beam([x,y+14.821,z],[x+13.854*s,y+12.175,z],.466,cream,1.398)
+        b.face([x,y+14.815,z],[x+13.721*s,y+12.164,z],[x+13.721*s,y+12.164,v+k*10.93],[x,y+14.815,v+k*10.93],slate)
+      }
+      for(let j=-6;j<=6;j++){
+        const h=(7-Math.abs(j))*.21
+        b.box(x+j*1.692,y+12.187+h*.51,z,1.16,h,.359,cream)
+      }
+      if(k>0)placard(p.root,tablet,x,y+11.434,z,15.124,1.269,0)
+      for(let j=0;j<7;j++)b.box(x,y+.264+j*.207,v+k*(18.084-j*.568),27.679-j*.224,.253,4.712-j*.419,j%2?cream:stone)
+      for(const s of [-1,1]){
+        const u=x+s*22.844
+        for(let i=-2;i<=2;i++)for(const h of [3.642,6.772,9.563]){
+          b.box(u,y+h,v+i*2.138,.178,2.193,1.129,soot,.266)
+          b.box(u+.115*s,y+h,v+i*2.138,.093,2.213,.081,cream)
+        }
+        b.box(x+18.84*s,y+.283,v+k*17.957,7.875,.232,4.076,0x77934d)
+      }
+      for(let j=0;j<7;j++)p.person(x+k*(14.463+j*1.361),y+.162,v+20.76+Math.sin(j*4.25)*.447,j*2.391)
     }
     b.cylinder(x,y+12.369,v,8.655,2.177,0xb7b0a3)
     gl.orb(x,y+13.42,v,8.164,6.659,8.164,0x8ac4d1,20,10)
     b.cylinder(x,y+16.23,v,1.088,5.938,0x637b83,3.97)
     const pt=(a:number,k:number):Pt=>[x+8.2*Math.cos(a)*Math.cos(k),y+13.307+6.787*Math.sin(k),v+8.2*Math.sin(a)*Math.cos(k)]
+    for(const k of [0,pi]){
+      const step=(j:number):Pt=>[x+(6.985-j*.063)*Math.cos(k+j*.141),y+13.48+j*.11,v+(6.985-j*.063)*Math.sin(k+j*.141)]
+      for(let j=0;j<49;j++)b.beam(step(j),step(j+1),.157,cream,.688)
+    }
     for(let j=0;j<16;j++)for(let i=0;i<7;i++){
       const a=j*pi/8
       b.beam(pt(a,i*.209),pt(a,(i+1)*.209),.124,slate)
@@ -126,18 +192,12 @@ function concourse(st:Station,b:Batch,gl:Batch,p:Props){
   for(const k of [-1,1]){
     const x=-31*k,z=k*w
     b.box(0,y-.071,z+k*2.95,112,.434,5.918,0xc3c0b2)
-    // Close the exposition cut with a parapet above each tunnel portal.
-    b.box(k*56.71,y-.244,0,2.167,1.353,2*w+1.191,0xaba498)
-    b.box(k*56.712,y+.458,0,2.373,.203,2*w+1.2,0xe5dec9)
-    b.box(k*56.616,y+1.483,0,.137,.143,2*w,0x536570)
-    gl.at(k*56.61,y,0,pi/2,()=>gl.panel(0,1.012,0,2*w,.925,0x86a9ad))
-    for(let j=0;j<=12;j++)b.box(k*56.62,y+.984,w*(j/6-1),.106,1.122,.123,0x45555e)
     if(st.lanes.length===4)b.box(0,y-.122,z+k*11.88,110,.426,13.01,0xa39f95)
     b.box(x,y+4.531,z,11.195,.327,6.38,0x4d5964)
     b.box(x,y+4.287,z+2.724*k,8.92,.187,.286,0xfff5d6,-1.28)
     for(const a of [-1,1]){
       for(const c of [-1,1])b.box(x+5.12*a,y+2.143,z+2.38*c,.216,4.55,.217,0x4c565c)
-      b.at(x+a*5.12,y,z,Math.PI/2,()=>gl.panel(0,2.303,0,4.901,4.016,0xa3b5bc))
+      gl.at(x+a*5.12,y,z,Math.PI/2,()=>gl.panel(0,2.303,0,4.901,4.016,0xa3b5bc))
     }
     b.box(x,y+3.623,z+k*3.005,10.59,1.273,.207,0x122b63)
     const t=labelTexture(768,84,g=>{
@@ -150,21 +210,77 @@ function concourse(st:Station,b:Batch,gl:Batch,p:Props){
     for(let i=0;i<8;i++)p.person(x-4.349+i*1.157,y+.174,z+k*4.663,p.rng.range(-1.5,1.5))
   }
 }
-export function germanTown(st:Station,b:Batch,gl:Batch,w:Batch,p:Props,lanes:Mouth[]=[]){
+// A full station apron used to fill the parcel from one street to
+// the other even at a 35 m halt. Size it to the actual entrance. Keep
+// the bicycle shelter on the left and the way to the lifts unobstructed.
+function townSquare(st:Station,b:Batch,p:Props,profile:UrbanFacade,lanes:Mouth[]){
+  const [,color,w,,cx]=profile,y=st.ground,wide=st.lanes.length===4
+  const {rear,lo,hi}=frontage(st),wall=wide?-33.633:-22.889
+  const [l,r]=p.roadRange!(lo,hi,rear,0,6.935)
+  const left=Math.max(l+3.9,cx-w/2-14.37),right=Math.min(r-3.9,cx+w/2+15.39)
+  const near=rear+5.861,far=wide?-18.976:-9.046
+  if(right-left<9||near>wall-.81)return
+  const depth=wall-near
+  const highland=st.state==='BY'||st.state==='BW',walk=pedestrian(st,p,lanes,rear)
+  b.box((left+right)/2,y-.151,(near+far)/2,right-left,.56,far-near,highland?0xc7bca8:0xb9b6ac,0,false)
+  const floor=y+.142
+  for(let u=cx-w/2;u<cx+w/2;u+=2.664){
+    if(u>left&&u<right)b.slab(u,floor,(wall+near)*.5,.112,depth,0xe2d7c6)
+  }
+  if(cx-4.2>left&&cx+4.2<right){
+    const edge=walk?rear+2.369:near
+    b.slab(cx,y+.183,(wall+edge)*.5,8.299,wall-edge+.445,0xcfc7b1)
+    for(const k of [-1,1]){
+      b.slab(cx+k*3.57,y+.192,(wall+edge)*.5,.176,wall-edge+.414,0x87847d)
+      for(let i=0;i<2;i++){
+        const x=cx+k*(3.195+i*1.435)
+        b.cylinder(x,y+.551,near+.629,.092,.808,slate,.092,7)
+        b.cylinder(x,y+.843,near+.629,.094,.093,cream,.094,7)
+      }
+      if(p.plot!(cx+9.746*k,near+1.447,1.422))p.lamp(cx+9.746*k,floor,near+1.447)
+    }
+  }
+  for(const side of [-1,1]){
+    const edge=cx+side*w*.5
+    const x=edge+side*7.315
+    if(x-5.833<left||x+5.833>right||!p.plot!(x,near+3.339,4.729))continue
+    const z=near+3.177
+    b.box(x,y+.329,z,10.913,.392,3.892,stone)
+    b.slab(x,y+.532,z,10.48,3.496,highland?0x688754:0x82a05a)
+    for(const k of [-1,1]){
+      p.tree(x+k*3.557,y+.521,z,highland?6.835:5.112,highland?'pine':side===k?'pink':'park')
+      p.shrub(x+k*1.714,y+.511,z+.426,.844)
+      b.box(x+k*1.71,y+.394,z-2.047,2.796,.314,.434,0x98623b)
+    }
+    if(side<0||!p.plot!(x,z+7.368,4.687))continue
+    // Waiting shelter and a low, unobstructed path past the side door.
+    b.box(x,floor+.042,z+7.091,9.728,.127,3.843,0xd3cdbc)
+    for(const k of [-1,1]){
+      b.box(x+k*4.264,floor+1.479,z+7.246,.171,2.966,.196,slate)
+      b.box(x+k*2.237,floor+.53,z+7.754,3.584,.264,.468,0x81482a)
+      p.person(x+k*1.251,floor+.112,z+6.494,k*.534)
+    }
+    b.box(x,floor+2.866,z+7.088,9.533,.234,3.362,0x71878c)
+    b.box(x,floor+2.752,z+5.433,9.616,.407,.149,color)
+    b.box(x,floor+2.716,z+6.465,8.191,.092,.198,0xffe9be,-.694)
+  }
+}
+export function germanTown(st:Station,b:Batch,gl:Batch,w:Batch,p:Props,lanes:Mouth[],net:Network){
   const y=st.ground,r=p.rng,big=st.lanes.length===4,city=st.urban,code=st.code
   const berlin=code==='DBHBF',m=code==='DMH',cologne=code==='DKK'
   const square=prepareSquare(st,p)
   const {front,lo,hi,rear}=frontage(st)
-  const local=germanStation(st)
+  const profile=urbanProfile(st),ordinary=germanStation(st)
+  const local=profile?null:ordinary
   const highland=['BW','BY'].includes(st.state)
   const capital=st.state==='BE'
   const outer=front-rear-5.9
   if(st.tunnel)concourse(st,b,gl,p)
   else if(berlin)berlinPlaza(b,y,front,rear)
+  else if(ordinary&&profile&&code!=='DMLI')townSquare(st,b,p,profile,lanes)
   else if(local){
-    const {length,halfWidth,apron,hallX,hallWidth,country,compact}=local
+    const {length,apron,hallX,hallWidth,country,compact}=local
     const width=length+(compact?1.7:4.24)
-    b.box(0,y-.166,0,width,.492,2*halfWidth+.7,country?0x9e9e80:0xb2ad9e)
     const [a,d]=p.roadRange!(lo,hi,rear,0,6.935)
     const reach=Math.min(width,hallWidth+(compact?5.2:10.5))
     const start=Math.max(a+4,hallX-reach/2),end=Math.min(d-4,hallX+reach/2)
@@ -179,7 +295,7 @@ export function germanTown(st:Station,b:Batch,gl:Batch,w:Batch,p:Props,lanes:Mou
   const streetLimits=p.roadRange!(lo,hi,front,0,6.935)
   const busAt=code==='DHHB'||berlin?33.762:16.728
   const walk=pedestrian(st,p,lanes,front)
-  const bay=!walk&&city&&!bridgesWest.has(code)&&streetLimits[0]<busAt-20&&streetLimits[1]>busAt+20?bahnplatz(b,gl,p,st,front):undefined
+  const bay=!local?.infill&&!walk&&city&&!bridgesWest.has(code)&&streetLimits[0]<busAt-20&&streetLimits[1]>busAt+20?bahnplatz(b,gl,p,st,front):undefined
   street(b,p,lo,hi,front,y,0,true,city,{bay,pedestrian:walk,profile:streetProfile(st,front)})
   if(code==='DMMP'){
     marienplatz(st,b,p)
@@ -224,7 +340,7 @@ export function germanTown(st:Station,b:Batch,gl:Batch,w:Batch,p:Props,lanes:Mou
     }
   }
   if(airportDE.has(st.code)){
-    germanAirport(st,b,gl,p,rear,front)
+    germanAirport(st,b,gl,p,rear,front,net)
     return
   }
   if(square){
@@ -283,4 +399,5 @@ export function germanTown(st:Station,b:Batch,gl:Batch,w:Batch,p:Props,lanes:Mou
     }
   }
   scenicVillage(st,b,p)
+  germanSight(st,b,p,w)
 }

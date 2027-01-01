@@ -370,10 +370,16 @@ if(benelux){
     const leg={run,from:b,to:run.schedule.at(-1)}
     const p=new Passenger(sim)
     p.start({legs:[leg]})
+    // Moving a mock train by hand skips the dispatcher's arrival hook.
+    // Give both visits an open-door dwell, then test the closing interval.
+    t.waitUntil=sim.elapsed+20
     t.index=a.index;t.lastCalled=s.BFJT;p.check()
     assert(!missed(leg)&&!p.boarded)
     t.index=b.index;p.check()
     assert(p.boarded)
+    assert(!missed(leg,sim))
+    t.waitUntil=sim.elapsed+.1
+    assert(missed(leg,sim))
     t.departed=true
     assert(missed(leg))
   })

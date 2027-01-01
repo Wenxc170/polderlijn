@@ -48,8 +48,10 @@ function greenhouse(b:Batch,glass:Batch,x:number,z:number,w:number){
     for(const s of [-1,1]){
       const a:Pt=[-w/2,3.949,0],d:Pt=[w/2,3.949,0]
       const c:Pt=[-w/2,2.767,s*5],e:Pt=[w/2,2.767,s*5]
-      glass.face(a,c,e,d,0x91d8de)
-      glass.face(c,e,[w/2,.12,s*5],[-w/2,.12,s*5],0x93bec2)
+      glass.at(x,0,z,0,()=>{
+        glass.face(a,c,e,d,0x91d8de)
+        glass.face(c,e,[w/2,.12,s*5],[-w/2,.12,s*5],0x93bec2)
+      })
       for(let j=-w/2;j<=w/2+.03;j+=2.5){
         b.beam([j,3.949,0],[j,2.772,s*5],.105,white)
         b.box(j,1.378,s*5,.137,2.799,.158,white)

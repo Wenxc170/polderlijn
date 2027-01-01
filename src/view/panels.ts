@@ -1,8 +1,10 @@
 import { Station } from '../core/network.ts'
+import {floors,hallBanks,servesBank} from './sections.ts'
+import {platformSide} from '../core/fixtures.ts'
 import type { Train } from '../core/sim.ts'
-import { clock, dist2 } from '../core/math.ts'
+import { clock, dist2, terrain } from '../core/math.ts'
 import { modes, secondsPerTick, type Climate } from '../core/weather.ts'
-import { Experience, vistas, saved, save } from '../core/experience.ts'
+import { Experience, circuits, vistas, saved, save } from '../core/experience.ts'
 import { Soundscape } from '../core/sound.ts'
 import { type World } from './renderer.ts'
 import { Markers } from './markers.ts'
@@ -38,7 +40,7 @@ export class Panels {
   delayPage=0
   settingsTab='settings'
   private autoSound=true
-  book=false
+  travelTab='sights'
   country='all'
   last=0
   pendingVista=-1
@@ -49,6 +51,7 @@ export class Panels {
   tourAngle=0
   tourRange=0
   tourOrder:number[]=[]
+  routeTitle=''
   constructor(world:World,hud:Hud,markers:Markers){
     this.world=world;this.hud=hud;this.markers=markers
     this.target=world.sim.initial.from
@@ -138,7 +141,7 @@ export class Panels {
     this.shown=panel
     if(panel==='search'){this.query='';this.category='all'}
     if(panel==='dispatch')this.tab='issues'
-    if(panel==='views')this.book=false
+    if(panel==='views')this.travelTab='sights'
     document.body.dataset.panel=panel
     const isLeft=['search','train','station','planner','almanac'].includes(panel)
     this.layer.innerHTML=`<aside class="panel ${isLeft?'left':'right'} ${panel==='views'?'travelbook':panel}" aria-label="${titles[panel]}">
@@ -182,7 +185,7 @@ export class Panels {
       case 'station':content=boardSheet(sim,this.target);break
       case 'dispatch':content=dispatchSheet(sim,this.tab,this.delayCountry,this.delayPage);break
       case 'weather':content=weatherSheet(sim);break
-      case 'views':content=viewsSheet(this.exp,this.book,this.country);break
+      case 'views':content=viewsSheet(this.exp,this.travelTab,this.country);break
       case 'settings':content=this.settings();break
     }
     if(body.innerHTML!==content)body.innerHTML=content
@@ -208,11 +211,11 @@ export class Panels {
         <p class="subnote">在「全天使用」点一个色块，查这条股道一小时内的到发。查车号时选「铁路时刻册」下的结果，点「股道追踪」可沿同一班车逐站切换。选择「调时试乘」会把沙盘调到图内首站发车前。</p>
         <p class="subnote">按 / 后选「国际」，可按运营商、车号或目的地筛选。点车次看全程，黄色跟车键可进入沙盘正在运行的区段。浅灰色的图外站点只列当地时刻。</p>
         <p class="subnote">1× 下现实 1 秒约为 ${secondsPerTick.toFixed(1)} 个模拟秒，列车按右上角时钟到发。工作日运行图以 2027 年 1 月 12 日为主，部分德铁车次采用 2026 年 12 月 22 日计划。调节时钟会按新时刻重排列车，结束当前行程。车次牌按运营商着色，晚点按列车所在国家筛选。</p>
-        <p class="subnote">在车站点「出发」可选择目的地，查看换乘路线。按 P 站在站台上，拖动环顾、滚轮变焦，可换站台或直接上车。按 G 打开旅行手册，自动巡游会按观景顺序切换时间和天气，拖动画面即可退出。</p>
+        <p class="subnote">在车站点「出发」可选择目的地，查看换乘路线。按 P 站在站台上，拖动环顾、滚轮变焦，可换站台或直接上车。按 G 打开旅行手册，在「主题巡游」里选路线，或按时间自动巡游，拖动画面即可退出。</p>
         <p class="subnote">首次选车、看站或进入站台会开启声音。按 M 静音后切换视角会保持静音。按 N 可重播当前位置的广播。司机室里按住 B 或喇叭按钮可持续鸣笛。</p>
         <p class="subnote">跟车、靠窗和司机室都能听到下一站和进站广播。列车不停靠的车站会跳过。跟车停稳后，若停留时间足够，还能听到站台的发车通知。按 P 进入站台或推近车站，可以听到列车类型和目的地。股道请看发车屏。静音车厢内不播报。</p>
         ${recordings()}
-        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图与路网参考 Natural Earth。<br>Administrative boundaries: © EuroGeographics<br>铃声和部分语句取自铁路实录，动态站名等由 Piper 合成。法语训练语料 <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noopener">SIWIS</a> · J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis · Edinburgh 2017 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>`:
+        <p class="subnote">Source: NMBS-SNCB – Open Data – 2026-12-26<br>Administration des transports publics · Luxembourg · 2026-12-24<br>DELFI e.V. / GTFS.de · 2026-12-26 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>SNCF Voyageurs · 2026-12-27 · <a href="https://data.sncf.com/pages/licence/" target="_blank" rel="noopener">ODbL</a><br>车次、停站与时刻经过提取和压缩。站台和线形资料含 © ProRail、Infrabel 和 DB InfraGO。底图与路网参考 Natural Earth。荷兰铁路桥参考 <a href="https://mapservices.prorail.nl/arcgis/rest/services/Kunstwerken_gebouwen_002/FeatureServer/7" target="_blank" rel="noopener">© ProRail</a>，比利时铁路桥位置参考 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>。<br>Administrative boundaries: © EuroGeographics<br>地形按模型比例重新采样自 <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a>。Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers. Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration.<br>铃声和部分语句取自铁路实录，动态站名等由 Piper 合成。法语训练语料 <a href="https://doi.org/10.7488/ds/1705" target="_blank" rel="noopener">SIWIS</a> · J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis · Edinburgh 2017 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>`:
         `<div class="section"><h4>画质</h4><small>WebGL 2</small></div>
          <div class="equal">${['自动','节能','均衡','精细'].map((s,i)=>mini('quality-'+(i?i-1:'auto'),s,w.budget.mode===i-1?'on':'')).join('')}</div>
          ${toggle('focus','微缩景深',!!w.focus)}
@@ -229,7 +232,7 @@ export class Panels {
          <div class="equal tools">${mini('ui',icon('camera',16)+' 隐藏界面')}${mini('fullscreen',icon('expand',16)+' 切换全屏')}</div>
          <div class="equal tools">${mini('photo',icon('camera',16)+' 旅行相机 · K')}</div>
          <p class="subnote">${germany?'德国、荷兰、比利时、卢森堡及法奥瑞边境':'微缩铁路'}共 ${w.net.stations.length.toLocaleString('en-US')} 座车站。1× 下现实 1 秒约为 ${secondsPerTick.toFixed(1)} 个模拟秒，列车按右上角时钟到发。</p>
-         <div class="fine">欧洲铁路模拟　2.0</div>`)
+         <div class="fine">欧洲铁路模拟　2.3</div>`)
   }
   visit(s:Station,overview=false){
     this.close();this.pendingVista=-1
@@ -292,13 +295,15 @@ export class Panels {
       }
       rig.station=null
     }
-    rig.dest={...p,y:v.height===undefined?height:st.ground+v.height,pitch:v.pitch,dist:v.range*Math.max(1,1.16/rig.camera.aspect),yaw:v.yaw-dir}
+    rig.dest={...p,y:v.height===undefined?height:(v.landform?terrain(p.x,p.z):st.ground)+v.height,pitch:v.pitch,dist:v.range*Math.max(1,1.16/rig.camera.aspect),yaw:v.yaw-dir}
     if(rig.mode==='free'&&v.weather==='fog'&&!sim.initial.hidden){rig.train=sim.initial}
     if(!this.autoTour)this.hud.notice(v.title+' · '+note)
   }
   stopTour(){
     if(!this.autoTour)return
     this.autoTour=false
+    this.tourOrder=[]
+    this.routeTitle=''
     this.hud.root.querySelector<HTMLElement>('#tour')!.hidden=true
     this.world.canvas.style.opacity=''
     this.pendingVista=-1
@@ -306,11 +311,11 @@ export class Panels {
   tourShot(idx:number){
     this.autoTour=true
     const {camera:rig,net}=this.world
-    if(!idx||!this.tourOrder.length)this.tourOrder=vistas.map((_,i)=>i)
+    if(!this.tourOrder.length)this.tourOrder=vistas.map((_,i)=>i)
       .filter(i=>this.country==='all'||net.byCode[vistas[i].code].country===this.country)
       .sort((a,b)=>(vistas[a].hour+15.31)%24-(vistas[b].hour+15.31)%24)
     if(!this.tourOrder.length){this.stopTour();this.hud.notice('这一区域还没有巡游景点');return}
-    this.tourIndex=idx%this.tourOrder.length
+    this.tourIndex=(idx+this.tourOrder.length)%this.tourOrder.length
     this.tourElapsed=0
     const i=this.tourOrder[this.tourIndex],v=vistas[i]
     this.vista(i)
@@ -322,7 +327,8 @@ export class Panels {
     if(!this.hud.speed)this.hud.speed=1
     const panel=this.hud.root.querySelector<HTMLElement>('#tour')!
     panel.hidden=false
-    panel.innerHTML=`<small>${this.tourIndex+1} / ${this.tourOrder.length}</small><b>${v.title}</b>`+
+    panel.innerHTML=`<small>${this.tourIndex+1} / ${this.tourOrder.length}</small><span class="tour-name">${this.routeTitle?'<em>'+this.routeTitle+'</em>':''}<b>${v.title}</b></span>`+
+      btn('previous',icon('next',18),'previous','aria-label="上一景"')+
       btn('skip',icon('next',18),'','aria-label="下一景"')+btn('endtour',icon('close',17),'','aria-label="结束巡游"')+'<i></i>'
   }
   tourFrame(dt:number){
@@ -344,7 +350,18 @@ export class Panels {
     const [k,id]=a.split('-'),{sim,camera:rig,net}=this.world,h=this.hud,st=this.target
     if(['follow','cab','seat','embark','depart','returntrip'].includes(a))this.startRideAudio()
     const t=k==='priority'||k==='hold'?sim.trains.find(q=>q.id===+id)??rig.train:rig.train,w=sim.weather
-    if(a==='tour'||a==='skip'){this.desk.stop();this.tourShot(a==='tour'?0:this.tourIndex+1);return true}
+    if(a==='tour'||k==='circuit'){
+      const route=k==='circuit'?circuits[+id]:undefined
+      this.desk.stop()
+      this.routeTitle=route?.title??''
+      this.tourOrder=route?.order??[]
+      this.tourShot(0)
+      return true
+    }
+    if(this.autoTour&&(a==='skip'||a==='previous')){
+      this.tourShot(this.tourIndex+(a==='skip'?1:-1))
+      return true
+    }
     if(this.autoTour&&!['sound','ui','pause','pace','horn'].includes(a)){
       this.stopTour()
       if(a==='escape'||a==='endtour')return true
@@ -395,24 +412,42 @@ export class Panels {
       return true
     }
     if(k==='board'){this.board(net.byCode[id]);return true}
-    if(k==='boardcurrent'){this.board(t.calling?t.from:t.next);return true}
-    if(k==='stand'){
-      const s=(id?net.byCode[id]:this.shown==='station'?st:rig.station||(t.calling?t.from:t.next)).main
+    if(k==='boardcurrent'){this.board(t.publicStop);return true}
+    if(k==='stand'||k==='passage'&&rig.section?.q.passage){
+      const s=(id?net.byCode[id]:this.shown==='station'?st:rig.station||t.publicStop).main
       this.close()
       if(rig.platform&&!id){rig.free();return true}
-      const present=s.groups.flatMap(q=>Array.from(sim.platforms.get(q)!.values())).find(a=>a.calling&&a.from===s)
-      const row=sim.board(s,1)[0]
-      const bank=rig.section?.st===s?rig.section.q.bank:undefined
-      // The Amsterdam section spans both banks of a single elevated floor.
-      const match=bank&&!(s.code==='ASD'&&s.wing)?s[bank]:undefined
-      const train=match?Array.from(sim.platforms.get(match)!.values()).find(q=>q.calling&&q.from===s):t.from===s&&t.calling?t:present
-      const floor=match??train?.floor??row?.floor??s
+      const level=rig.section?.st===s?rig.section.q:undefined
+      const match=level?.bank?s[level.bank]:undefined
+      const groups=level?.banks??(match?[match]:s.groups)
+      const present=groups.flatMap(q=>Array.from(sim.platforms.get(q)!.values())).find(a=>a.calling&&a.from===s)
+      const train=t.from===s&&t.calling&&groups.includes(t.floor)?t:present
+      const row=train?undefined:sim.board(s,match?32:1).find(r=>groups.includes(r.floor))
+      const floor=train?.floor??row?.floor??groups[0]
       const lane=train?.platform??floor.lanes[(row?.platform||floor.lanes.length)-1]??floor.lanes[0]
       if(train)rig.train=train
       else if(row)rig.train=row.train
       this.startRideAudio()
-      rig.stand(floor,lane,train?.link.port(s)??(s.edges.every(e=>e.port(s)===s.edges[0].port(s))?-s.edges[0].port(s):1))
+      rig.stand(floor,lane,train?.link.port(s)??(s.edges.every(e=>e.port(s)===s.edges[0].port(s))?-s.edges[0].port(s):1),undefined,k==='passage'?'passage':undefined)
       this.target=s
+      return true
+    }
+    if(rig.platform&&(a==='tohall'||a==='hallbank')){
+      const {st:s,lane,dir,access}=rig.platform
+      const banks=hallBanks(s)
+      if(!banks.length)return true
+      const index=Math.max(0,banks.indexOf(s)),change=a==='hallbank'
+      const bank=banks[change?(index+1)%banks.length:index]
+      const target=bank===s?lane:bank.lanes.find(k=>sim.platforms.get(bank)?.has(k))??bank.lanes[0]
+      const at=sim.platforms.get(bank)?.get(target)
+      if(at)rig.train=at
+      rig.stand(bank,target,at?.link.port(s.main)??dir,undefined,change?access:'passage')
+      return true
+    }
+    if(rig.platform?.access&&['inlift','upstairs','floorback'].includes(a)){
+      const {st:s,lane,dir,access}=rig.platform
+      if(a==='floorback')rig.showLevel(s.main,Math.max(0,floors(s.main)?.findIndex(q=>servesBank(q,s))??0))
+      else rig.stand(s,lane,dir,undefined,a==='upstairs'?undefined:access==='lift'?'passage':'lift')
       return true
     }
     if(rig.platform&&['embark','nextbay','opposite','readboard'].includes(a)){
@@ -429,7 +464,7 @@ export class Panels {
       if(a==='embark'){
         if(train?.calling&&!train.finished&&train.from===s.main&&train.model!=='CARGO'&&train.usage(s.main)!==1&&sim.readyIn(train)>1.6){
           this.desk.stop()
-          rig.side=Math.sign(bay)*train.link.port(s)
+          rig.side=platformSide(s,bay)*train.link.port(s)
           rig.view('seat',train,true)
         }else h.notice('车门已关闭')
         return true
@@ -516,8 +551,12 @@ export class Panels {
     }
     if(k==='hold'||k==='priority')h.notice(sim.order(t,k))
     else if(a==='special')sim.eventsOpen=!sim.eventsOpen
-    else if(a==='sights'||a==='passport')this.book=a==='passport'
-    else if(k==='country')this.country=id
+    else if(a==='sights'||a==='passport'||a==='circuits'||k==='country'){
+      if(k==='country')this.country=id
+      else this.travelTab=a
+      const body=this.layer.querySelector<HTMLElement>('.p-body')
+      if(body)body.scrollTop=0
+    }
     else if(k==='climate'&&modes.includes(id as Climate)){w.set(w.hour,id as Climate,!h.speed);w.auto=false}
     else if(k==='time')sim.seek(Number(id))
     else if(a==='weather-auto')w.auto=!w.auto

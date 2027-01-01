@@ -67,7 +67,7 @@ button:disabled{opacity:.43;cursor:default}
 #hud[data-section=true] .ride-actions{bottom:var(--inset);left:50%;right:auto;transform:translateX(-50%);height:46px}
 #hud[data-section=true] .ride-actions button{display:flex;padding:0 12px;font-size:13px;gap:6px}
 #hud[data-section=true] .ride-actions span{display:inline}
-#hud[data-section=true] .ride-actions [data-action^=stand]{background:var(--sun);color:#102d5b}
+#hud[data-section=true] .ride-actions :is([data-action^=stand],[data-action^=passage]){background:var(--sun);color:#102d5b}
 .floor-context{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:2px;padding:0 6px;line-height:1.33}
 .floor-context>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .floor-context strong{font-size:14px;letter-spacing:-.22px}
@@ -151,6 +151,12 @@ body.clean #unhide:hover{opacity:1}
   #hud[data-board=true] #info .detail,#hud[data-board=true] #info .bar>svg,#hud[data-board=true] #info .bar>strong{display:none}
 }
 
+@media(max-width:455px){
+  .ride-actions:has([data-action=inlift]){right:auto;left:9px;transform:none}
+  .ride-actions:has([data-action=inlift]) button{padding:0 7px;gap:4px}
+  .ride-actions:has([data-action=inlift]) .labeled span{display:inline}
+  .ride-actions:has([data-action=inlift]) .labeled svg{display:none}
+}
 @media(max-width:1030px){.ride-actions:has([data-action=readboard]) button{padding:0 10px;gap:4px}.ride-actions [data-action=opposite] span{display:none}}
 @media(max-width:770px){.ride-actions:has([data-action=readboard]) button{padding:0 8px}.ride-actions [data-action=nextbay] svg,.ride-actions [data-action=info] svg{display:none}}
 @media(max-width:435px){.ride-actions:has([data-action=readboard]){left:9px;transform:none}.ride-actions:has([data-action=readboard]) button{padding:0 7px;letter-spacing:0}}
@@ -161,7 +167,8 @@ body.clean #unhide:hover{opacity:1}
 .map-cue,.map-menu{background:var(--paper);backdrop-filter:blur(14px) saturate(1.25);-webkit-backdrop-filter:blur(14px) saturate(1.25);box-shadow:var(--shadow);border-radius:14px}
 .map-cue{height:41px;padding:0 14px;gap:7px;font-size:13px}
 .map-menu{padding:10px 12px 11px;min-width:228px;max-width:286px}
-.map-menu>div{display:flex;align-items:center;gap:6px}
+.map-menu>div,.map-menu :where(#map-details)>div{display:flex;align-items:center;gap:6px}
+#map-details{display:contents}
 .map-menu select{background:none;border:none;font-weight:650;font-size:14px;flex:1;outline-color:var(--sun);max-width:195px;cursor:pointer}
 .map-menu .x{width:26px;height:26px;margin-left:8px;flex-shrink:0}
 .map-menu .map-area{gap:2px;padding:3px;margin-top:7px;background:#e3edf6;border-radius:10px}
@@ -259,3 +266,10 @@ body[data-panel] #route-menu{display:none}
 
 
 
+#tour .tour-name{min-width:0;display:grid;line-height:1.37}
+#tour .tour-name b,#tour .tour-name em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tour .tour-name em{font-size:10.5px;color:#4e6a89;font-style:normal}
+#tour button.previous svg{transform:scaleX(-1)}
+#tour small,#tour button{flex-shrink:0;white-space:nowrap}
+@media(min-width:1101px) and (max-width:1340px){#tour{top:calc(var(--inset) + var(--bar) + 10px);width:max-content}}
+@media(max-width:1100px){#tour{max-width:calc(100vw - var(--inset)*2)}}

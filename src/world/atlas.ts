@@ -36,6 +36,7 @@ export class Atlas {
   private markers:Marker[]=[]
   private markerMatrix=new T.Matrix4()
   private scale=new T.Vector3()
+  private fade=new T.Vector3()
   private paint=new T.Color()
   private frame=new T.Frustum()
   private bound=new T.Sphere()
@@ -47,7 +48,7 @@ export class Atlas {
     this.relief=new AtlasScenery(net,geo)
     this.root.add(this.relief.root)
     const pts:number[]=[],offset:number[]=[],index:number[]=[],kinds:number[]=[]
-    for(const l of net.routes){
+    for(const l of net.routes.concat([...net.outlets.values()])){
       const start=index.length
       let prior=-1
       for(let j=0;j<l.pointCount;j++){
@@ -238,6 +239,7 @@ export class Atlas {
       }
       if(moved||width!==this.width){
         matrix.makeRotationY(m.angle).scale(scale).setPosition(m.x,m.y+width,m.z)
+        if(t.line.onward&&t.visibleFraction<1)matrix.scale(this.fade.setScalar(t.visibleFraction))
         this.little.setMatrixAt(n,matrix)
         placed=true
       }

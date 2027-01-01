@@ -71,6 +71,7 @@ export class LandParcel extends Neighbourhood {
     if(!free&&!this.valid(x,z,2.7,11))return
     const r=this.r,k=size*r.range(.84,1.16)
     const y=terrain(x,z)-.21
+    if(y>343||y>291&&kind!==2)return
     this.trees[kind].put(x,y,z,r.range(0,TAU),k*r.range(.84,1.21),k,k,r.pick(kind===2?pine:leaves))
   }
   hedge(x:number,z:number,len:number,angle:number,kind:number,k:number){
@@ -197,7 +198,7 @@ export class LandParcel extends Neighbourhood {
   }
   pasture(x:number,z:number){
     const r=this.r
-    if(!this.quadrant(x,z,22,22,17))return
+    if(!this.quadrant(x,z,22,22,17)||!this.level(x,z,22,22,1.77)||terrain(x,z)>254)return
     const pasture=r.chance(this.wet?.83:.54)
     const count=pasture?r.int(5,14):r.int(4,8)
     for(let j=0;j<count;j++){
@@ -314,6 +315,7 @@ export class LandParcel extends Neighbourhood {
     if(this.deutsch)roadsideLots(this)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const X=x+(i+.5)*lot,Z=z+(j+.5)*lot
+      if(this.hill&&terrain(X,Z)>287)continue
       const town=this.town(X,Z)
       const built=town>.215||this.deutsch&&town>.068&&this.nearStreet(X,Z,28.5)
       if(built){

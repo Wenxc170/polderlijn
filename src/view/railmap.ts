@@ -11,15 +11,15 @@ import {international} from '../core/almanac.ts'
 
 const layers:Record<string,string>={
   track:'线路与车站',speed:'轨道限速',traffic:'运行与管制',electric:'牵引供电',
-  ic:'长途 · ICE / IC / ICD',spr:'通勤 · Sprinter / S-Bahn',tram:'轻轨车站 · 仅展示',local:'地方铁路',intl:'国际列车',night:'夜车 · 夜卧 / Nachtnet',freight:'货运',service:'所选车次'
+  ic:'长途 · ICE / IC / ICD',spr:'通勤 · Sprinter / S-Bahn',local:'地方铁路',intl:'国际列车',night:'夜车 · 夜卧 / Nachtnet',freight:'货运',service:'所选车次'
 }
 const colors:Record<string,string>={
-  track:'#245182',speed:'#285eb5',traffic:'#127b68',electric:'#205e9e',tram:'#087879',
+  track:'#245182',speed:'#285eb5',traffic:'#127b68',electric:'#205e9e',
   ic:'#154b8b',spr:'#02847e',intl:'#a52d4d',local:'#75498a',freight:'#9b5234',night:'#493ba1',service:'#113d81'
 }
 const muted='#a2b2ad',yellow='#ffca32',red='#c3363c',orange='#e58a10',blue='#1486ba'
 const night:Record<string,string>={
-  ...speedNight,'#7645b4':'#e1aaff',[colors.tram]:'#8ce6e2',
+  ...speedNight,'#7645b4':'#e1aaff',
   [red]:'#ff7d78',[orange]:'#ffbf49','#138976':'#58dfbd','#b25b28':'#ffad77',
   [colors.track]:'#a7dcff',[colors.traffic]:'#70e1be',[colors.electric]:'#b1c8ff',[muted]:'#6285a1',
   [colors.ic]:'#94cdff',[colors.spr]:'#5ae8d6',[colors.local]:'#e7aef4',[colors.intl]:'#ff8e9f',
@@ -29,7 +29,6 @@ const intl=['EST','EC','ECD','TGV','OTC','NJ','ES','ECE','RJ','EN']
 const crosses=(s:Service)=>intl.includes(s.category)||s.model==='FLIRT3'||s.nodes.some(t=>t.country!==s.nodes[0].country)
 const test=(mode:string,l:Service)=>{
   if(mode==='ic')return ['ICE','IC','ICD','FLX','RJ','EC','TGV','ECD','EST','WB'].includes(l.category)
-  if(mode==='tram')return false
   if(mode==='spr')return l.category==='SPR'||/^S\d*$/.test(l.category)
   if(mode==='local')return ['RE','RS','RB','L','P','RT','MEX','TER'].includes(l.category)
   if(mode==='intl')return crosses(l)
@@ -44,7 +43,6 @@ const neutral=new Set(['track','speed','traffic','electric'])
 // readable line widths at both national scale and at a junction.
 export class RailMap {
   mode=''
-  get showTrams(){return this.mode==='tram'}
   train?:Train
   sim:Simulation
   included=new Set<Service>()
@@ -99,9 +97,9 @@ export class RailMap {
   filter(){
     const {stations,edges,included,sim,train,mode}=this
     edges.clear();stations.clear();included.clear()
-    if(this.showTrams||neutral.has(mode)){
-      if(!this.showTrams)for(const e of this.area.links)edges.add(e)
-      for(const s of this.area.stops)if(this.showTrams?s.tramLines:!s.tram)stations.add(s)
+    if(neutral.has(mode)){
+      for(const e of this.area.links)edges.add(e)
+      for(const s of this.area.stops)stations.add(s)
       this.turn=-1
       this.paint.clear()
       return
@@ -132,11 +130,13 @@ export class RailMap {
     this.moving.clear();running.length=0
     if(this.area.resized(rig))this.area.fit(rig,mode==='speed',train)
     this.area.running=0
-    if(this.showTrams)return
     for(const t of sim.running){
       if(this.area.id!=='all'&&!this.area.shows(t))continue
       this.area.running++
-      if(mode==='speed'||(train?t.line!==train.line:mode==='intl'&&t.duties[0]?!international(t.duties[0]):!test(mode,t.line)))continue
+      // National timetable entries use independent Service objects. Show
+      // trains on this stretch of railway, including opposing services
+      // and parallel relief lines, even when their destinations differ.
+      if(mode==='speed'||(train?!this.edges.has(t.link.main):mode==='intl'&&t.duties[0]?!international(t.duties[0]):!test(mode,t.line)))continue
       running.push(t)
       if(mode==='traffic'||mode==='service'||!neutral.has(mode)||rig.distance<30900)this.moving.add(t)
     }
@@ -167,7 +167,6 @@ export class RailMap {
     if(stamp===this.stamp)return
     this.stamp=stamp;this.shapes.clear();this.paint.clear()
     const m=this.projection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse).elements
-    if(this.showTrams)return
     if(this.mode==='speed'){
       // Avoid generating and projecting an unused second path for every
       // speed section. An edge fits in a sphere about A of radius length.
@@ -231,18 +230,18 @@ export class RailMap {
     g.globalAlpha=1
     const dots=new Path2D(),heads=new Path2D()
     for(const s of this.stations){
-      const hub=this.showTrams?!s.tram:s.rank===3||train&&(s===train.to||s===train.origin)
-      if(!this.showTrams&&screen>108&&!hub&&s.rank<1&&!train)continue
+      const hub=s.rank===3||train&&(s===train.to||s===train.origin)
+      if(screen>108&&!hub&&s.rank<1&&!train)continue
       if(mode==='speed'&&!hub&&(screen>64||s.rank<1&&screen>14))continue
       const p=point(s.x,s.y+1,s.z)
       if(!p)continue
-      const r=this.showTrams?(hub?3.8:2.55)*scale:mode==='speed'?hub?3.6:1.88:hub?5.1:train?3.4:(1.59+.548*s.rank)*scale
+      const r=mode==='speed'?hub?3.6:1.88:hub?5.1:train?3.4:(1.59+.548*s.rank)*scale
       const path=hub?heads:dots
       path.moveTo(p.x+r,p.y);path.arc(p.x,p.y,r,0,2*Math.PI)
     }
     for(const path of [dots,heads]){
-      g.fillStyle=this.showTrams?(path===heads?colors.track:colors.tram):path===heads?yellow:'#fffdf8'
-      g.strokeStyle=this.showTrams?'#fffdf8':'#153961';g.lineWidth=path===heads?1.83:1.13*scale
+      g.fillStyle=path===heads?yellow:'#fffdf8'
+      g.strokeStyle='#153961';g.lineWidth=path===heads?1.83:1.13*scale
       g.fill(path);g.stroke(path)
     }
     for(const t of this.moving){
@@ -251,12 +250,23 @@ export class RailMap {
       if(mode==='traffic'&&!alarm&&screen>43)continue
       const q=t.pose(),p=point(q.x,q.y+1,q.z)
       if(!p)continue
-      const r=clamp((mode==='service'?5.11:3.9)*scale,2.47,6.3)
-      if(this.moving.size>55&&screen>99&&t.id%3&&!alarm)continue
+      const r=clamp((mode==='service'?(this.moving.size<44?4.6:3.42):3.9)*scale,2.47,6.3)
+      if(!train&&this.moving.size>55&&screen>99&&t.id%3&&!alarm)continue
       this.displayed.add(t)
       g.fillStyle=alarm?orange:livery(t).dot
       g.strokeStyle='#173053';g.lineWidth=1.24
-      g.beginPath();g.arc(p.x,p.y,r,0,2*Math.PI);g.fill();g.stroke()
+      g.beginPath()
+      if(train&&t.departed&&r>3){
+        // Point down the actual running line, so opposing traffic is
+        // distinguishable without adding labels to the whole corridor.
+        const angle=Math.atan2(q.dz,q.dx)+rig.yaw,dx=r*Math.cos(angle),dy=r*Math.sin(angle)
+        g.moveTo(p.x+1.67*dx,p.y+1.67*dy)
+        g.lineTo(p.x-dx-dy,p.y-dy+dx)
+        g.lineTo(p.x-.63*dx,p.y-.63*dy)
+        g.lineTo(p.x-dx+dy,p.y-dy-dx)
+        g.closePath()
+      }else g.arc(p.x,p.y,r,0,2*Math.PI)
+      g.fill();g.stroke()
     }
     if(train&&!train.hidden&&this.area.shows(train)){
       this.displayed.add(train)
@@ -270,25 +280,28 @@ export class RailMap {
     }
     g.restore()
   }
+  // Keep the native picker mounted throughout the map session. Live
+  // train counts and limit details update only its sibling container.
   menu(){
+    if(!this.mode)return '<button data-action="layers" title="线路图  L" class="map-cue">'+icon('line',20)+'线路图</button>'
+    return `<div class="map-menu">
+      <div>${icon('line',19)}<select id="line-filter" aria-label="选择线路图">${Object.entries(layers).map(([id,s])=>'<option value="'+id+'">'+s+'</option>').join('')}</select>
+      <button class="x" data-action="layers" aria-label="收起线路图">${icon('close',16)}</button></div>
+      <section id="map-details"></section></div>`
+  }
+  menuDetails(){
     const {train:t,mode}=this
-    if(!mode)return '<button data-action="layers" title="线路图  L" class="map-cue">'+icon('line',20)+'线路图</button>'
     const legend=mode==='track'?key(colors.track,'双线')+key('#138976','单线')+key('#7645b4','复复线')+key(red,'封锁'):
-      mode==='tram'?key(colors.tram,'轻轨站')+key(colors.track,'铁路换乘站'):
       mode==='speed'?classes.map(([,s,c])=>key(c,s)).join('')+key(red,'封锁'):
       mode==='traffic'?key(colors.traffic,'正常')+key(orange,'晚点或待避')+key(red,'封锁'):
       mode==='electric'?key(colors.electric,'电气化')+key('#b25b28','非电气化')+key(red,'封锁'):
-      key(colors[mode],t?'行程':'开行范围')+(t?key(livery(t).dot,'同线列车'):key(red,'DB')+key('#00824a','S-Bahn')+key(yellow,'NS'))+key(muted,'其他')
+      key(colors[mode],t?'本次行程':'开行范围')+(t?key(livery(t).dot,'大箭头为本车'):key(red,'DB')+key('#00824a','S-Bahn')+key(yellow,'NS'))+key(muted,'其他')
     const heading=t?'<button class="rail-focus" data-action="ride-'+t.id+'">'+badge(t)+'<span>'+t.origin.name+' → '+t.to.name+'</span>'+icon('next',15)+'</button>':''
-    const count=this.showTrams?(this.stations.size?this.stations.size+' 站　仅展示车站，不开行轻轨':'此区域未单列轻轨车站'):
-               t?.hidden?'列车已回库':!this.stations.size?'此区域暂无对应线路':this.stations.size+' 站　'+this.running.length+' 列在线'
-    return `<div class="map-menu${mode==='speed'?' speed-menu':''}">
-      <div>${icon('line',19)}<select id="line-filter" aria-label="选择线路图">${Object.entries(layers).map(([id,s])=>'<option value="'+id+'"'+(mode===id?' selected':'')+'>'+s+'</option>').join('')}</select>
-      <button class="x" data-action="layers" aria-label="收起线路图">${icon('close',16)}</button></div>
-      ${this.area.menu(t)}${heading}<div class="swatches">${legend}</div>
+    const count=t?.hidden?'列车已回库':!this.stations.size?'此区域暂无对应线路':this.stations.size+' 站　'+(t?'沿线 ':'')+this.running.length+' 列在线'
+    return `${this.area.menu(t)}${heading}<div class="swatches">${legend}</div>
       ${mode==='speed'?`<div class="speed-tools"><b>km/h</b><button data-action="limitsall">恢复全景</button></div>`+this.speeds.detail():`<small>${count}</small>`}
       ${mode==='track'?`<button class="limits-cue" data-action="limits">查看${this.area.id==='all'?'全网':this.area.label}限速图 <b>↗</b></button>`:''}
-      </div>`
+      `
   }
 }
 
