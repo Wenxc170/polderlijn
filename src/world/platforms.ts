@@ -5,21 +5,22 @@ import { allocateBoards, departures, displayTrack, type Departure } from '../cor
 import { Batch,labelTexture } from './kit.ts'
 import type { Props } from './props.ts'
 import { clockFace,languageAt,paintHall,paintPlatform } from './signs.ts'
-import {boardLocation,compactDisplay} from '../core/fixtures.ts'
-import {germanStation} from '../core/stationDesign.ts'
+import {boardLocation,compactDisplay,publicPassage} from '../core/fixtures.ts'
+import {ordinaryStation} from '../core/stationDesign.ts'
 import {layout,boardRoads,roadParts,splitHall,sharedYard} from '../core/platforms.ts'
 
 // Both directions, both ends of the platform. The clock faces occupy their
 // own small texture so the second hand never invalidates a whole timetable.
-class Panels {
+export class BoardFaces {
   v:number[]=[]
   uv:number[]=[]
   idx:number[]=[]
-  plane(x:number,y:number,z:number,w:number,h:number,u:number,v:number,du:number,dv:number,off:number){
+  plane(x:number,y:number,z:number,w:number,h:number,u:number,v:number,du:number,dv:number,off:number,across=false){
     for(const side of [-1,1]){
       const a=this.v.length/3
       for(const [l,m] of [[0,0],[1,0],[1,1],[0,1]]){
-        this.v.push(x+off*side,y+(m-.5)*h,z-(l-.5)*side*w)
+        const t=(l-.5)*side*w
+        this.v.push(x+(across?t:off*side),y+(m-.5)*h,z+(across?off*side:-t))
         this.uv.push(u+l*du,1-v-(1-m)*dv)
       }
       this.idx.push(a,a+1,a+2,a,a+2,a+3)
@@ -41,6 +42,7 @@ export class PlatformBoards{
   clock?:T.CanvasTexture
   n:number
   st:Station
+  private signX=0
   private tick=-1
   private stamp=''
   private rows:Departure[]=[]
@@ -48,21 +50,36 @@ export class PlatformBoards{
   private key=''
   constructor(st:Station,zones:number[],b:Batch,p:Props){
     this.st=st
-    const plan=germanStation(st)
-    if(plan?.commonBoard)zones=Array.from(new Set(zones))
+    const plan=ordinaryStation(st)
+    if(st.crossingDeck||plan?.commonBoard)zones=Array.from(new Set(zones))
     const n=this.n=zones.length
     const lu=st.country==='LU',de=st.country==='DE',be=st.country==='BE'
     this.hall=labelTexture(lu?736:1024,lu?1536:384,()=>{})
     const {x:arm,y,w,h,height}=boardLocation(st)
     const paired=plan?.paired&&!plan.commonBoard
-    const ui=new Panels(),dials=new Panels()
+    const ui=new BoardFaces(),dials=new BoardFaces()
     const numbered=de||lu||be
-    this.map=labelTexture(de||lu?1504:numbered?1264:1024,n*height,()=>{})
+    const core=de||lu?1504:numbered?1264:1024
+    // Reuse the very same atlas and live track assignment on both sides
+    // of each access sign. No extra draw calls per lift or side of a sign.
+    if(publicPassage(st))this.signX=core
+    this.map=labelTexture(core+(this.signX?448:0),n*height,()=>{})
     const cols=this.map.image.width
     if(numbered)this.clock=labelTexture(180,180,()=>{})
     zones.forEach((z,i)=>{
+      if(this.signX&&zones.indexOf(z)===i){
+        const ceiling=st.y-1.145,cy=Math.min(ceiling-1.51,st.ground+3.715)
+        const color=de?0x122451:be?0x0362a2:0x143775
+        for(const k of [-1,1]){
+          const x=k*(st.code==='RTD'?8.78:st.deck===1?6.923:8.462)
+          b.box(x,cy,z,3.46,.939,.169,color)
+          for(const j of [-1,1])b.box(x+1.38*j,(cy+ceiling)/2,z,.063,ceiling-cy,.068,0x404b58)
+          b.box(x,cy-.475,z,3.393,.041,.079,0xffefbb,-.64)
+          ui.plane(x,cy,z,3.391,.878,(core+2)/cols,(i*height+1.5)/(n*height),444/cols,115/(n*height),.092,true)
+        }
+      }
       const inner=Math.abs(st.lanes[i])<10
-      const s=Math.sign(z)*(paired&&inner?-1:1)
+      const s=st.centreIsland?Math.sign(st.lanes[i]):Math.sign(z)*(paired&&inner?-1:1)
       for(const k of [-1,1]){
         const x=k*arm
         // Offset mast, stiffener and drip cap. All surfaces stay within
@@ -70,8 +87,9 @@ export class PlatformBoards{
         const dark=lu?0x102b54:de?0x132036:be?0x212831:0x203960
         const steel=lu?0x363b46:de?0x5c666b:0x606a70
         const wd=w+(paired?.159:lu?.339:de?.26:.173),hd=h+(lu?.34:de?.244:.148)
-        const body=z+(paired?1.364:de?.301:lu?.338:be?.302:0)*s
-        const top=y+hd*.5+.108,post=numbered?body-s*(wd*.5+.039):z-.167*s
+        const inset=de&&plan&&plan.width<4?.385:.301
+        const body=z+(paired?1.364:de?inset:lu?.338:be?.302:0)*s
+        const top=y+hd*.5+.108,post=numbered?body-s*(wd*.5+.039):body-.167*s
         b.box(x,y,body,.212,hd,wd,dark)
         b.box(x,y+hd*.5+.008,body,.252,.054,wd+.046,steel)
         b.cylinder(x,(top+st.y+1.042)*.5,post,.071,top-(st.y+1.042),steel,.068)
@@ -136,7 +154,7 @@ export class PlatformBoards{
       this.key=key
       this.rows=departures(sim,st,st.main.lower?120:72)
       this.groups=allocateBoards(st,this.rows,sim)
-      if(germanStation(st)?.commonBoard){
+      if(st.crossingDeck||ordinaryStation(st)?.commonBoard){
         // One board on each island. Honour an occupied model lane first.
         const byIsland:Departure[][]=[[],[]]
         const idle:Departure[][]=[]
@@ -176,11 +194,11 @@ export class PlatformBoards{
     for(let i=0;i<this.n;i++){
       const q=this.groups[i]||[],ghost=odd&&i===this.n-1
       const d=q[0]
-      const visible=d?d.track:(germanStation(st)?.commonBoard&&roads.length===1?roads[0]:(!st.main.lower||splitHall(st))&&free.shift())||''
+      const visible=d?d.track:(ordinaryStation(st)?.commonBoard&&roads.length===1?roads[0]:(!st.main.lower||splitHall(st))&&free.shift())||''
       g.save()
       g.translate(0,i*height)
       paintPlatform(g,st,q,now,ghost)
-      for(let side=0;side<(g.canvas.width-1024)/240;side++){
+      for(let side=0;side<((this.signX||g.canvas.width)-1024)/240;side++){
         const lu=st.country==='LU',de=st.country==='DE',cx=1144+side*240
         g.fillStyle=de?'#102558':lu?'#0b2b5b':'#075894'
         g.fillRect(cx-120,0,240,height)
@@ -199,6 +217,18 @@ export class PlatformBoards{
           g.font='bold 66px Arial'
           g.fillText(side?st.lanes.length===4?'D':'B':'A',cx,height*.838,185)
         }
+      }
+      if(this.signX){
+        const de=st.language==='de',be=st.country==='BE',lang=languageAt(st,now)
+        const route=ghost?'0':st.centreIsland?'1–2':st.code==='DTCP'?(i<2?'1–2':'3–4'):visible&&displayTrack(visible)
+        g.translate(this.signX,0)
+        g.fillStyle=de?'#102558':be?'#075894':'#173773';g.fillRect(0,0,448,119)
+        g.textBaseline='middle';g.textAlign='center';g.fillStyle='#f9fcff'
+        g.font='600 46px Arial'
+        g.fillText(route?de?'Gleis':lang==='fr'?'Voie':'Spoor':lang==='fr'?'Ascenseur':de?'Aufzug':'Lift',route?126:176,60,route?185:260)
+        if(route){g.font='bold 85px Arial';g.fillText(route,267,63,113)}
+        g.lineWidth=11;g.strokeStyle=be||de?'#fcfdff':'#ffcf27'
+        g.beginPath();g.moveTo(348,61);g.lineTo(380,28);g.lineTo(412,61);g.moveTo(380,28);g.lineTo(380,96);g.stroke()
       }
       g.restore()
     }

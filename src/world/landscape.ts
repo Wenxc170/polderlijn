@@ -107,7 +107,11 @@ export class Landscape {
   private cuts:Cutaways
   constructor(scene:T.Scene,geo:Geography,net:Network){
     scene.fog=this.fog
-    const heights=new T.DataTexture(elevation.field,elevation.w,elevation.h,T.RedFormat)
+    // Split survey heights into low and high bytes. Linear filtering of
+    // both components and a dot product matches the CPU's bilinear height.
+    const {field,w,h}=elevation
+    const pixels=new Uint8Array(field.buffer,field.byteOffset,field.byteLength)
+    const heights=new T.DataTexture(pixels,w,h,germany?T.RGFormat:T.RedFormat)
     heights.magFilter=heights.minFilter=T.LinearFilter
     heights.needsUpdate=true
     this.uniforms={
@@ -182,21 +186,29 @@ export class Landscape {
     const mat=new T.MeshLambertMaterial({color:0xffffff})
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this.uniforms)
-      shader.vertexShader=`uniform vec2 eye;uniform float lod;varying vec3 field;
+      const heightGLSL=`
         uniform sampler2D heights;
         float height(vec2 p){
           vec2 uv=((p-vec2(${elevation.x0}.,${elevation.z0}.))/32.+.5)/vec2(${elevation.w}.,${elevation.h}.);
           if(min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)return 0.;
-          return texture2D(heights,uv).r*63.75;
+          return ${germany?'dot(texture2D(heights,uv).rg,vec2(63.75,16320.))':'texture2D(heights,uv).r*63.75'};
         }
-        `+shader.vertexShader.replace('#include <begin_vertex>',`
+        `
+      shader.vertexShader=heightGLSL+uvMap+`uniform vec2 eye;uniform float lod;varying vec3 field;\n`+shader.vertexShader.replace('#include <begin_vertex>',`
           vec2 v=position.xz;
           vec2 scaled=v*(min(${germany?128000:70000}.,lod*2.6)+840.)+v*pow(abs(v),vec2(4.))*76000.;
           vec2 ground=scaled+eye;
           vec3 transformed=vec3(ground.x,height(ground),ground.y);
+          ${germany?`// Fold the model's rim down to the sea. Include inland water
+          // in the footprint so a mountain lake is never cut down to zero.
+          if(transformed.y>.01&&lod<8500.){
+            vec4 border=textureLod(atlas,coord(ground),1.71);
+            float support=smoothstep(.014,.284,border.r+border.a);
+            transformed.y*=mix(support,1.,smoothstep(4000.,8500.,lod));
+          }`:''}
           field=transformed;
         `)
-      shader.fragmentShader=uvMap+common+noise+cuts+`uniform sampler2D crop,impression; varying vec3 field;
+      shader.fragmentShader=uvMap+common+noise+cuts+heightGLSL+`uniform sampler2D crop,impression; varying vec3 field;
         vec3 greens(vec2 p,float de){
           vec2 block=floor((p+70.*noise(p*.0023))/1230.);
           float angle=floor(hashField(block)*6.)*.235;
@@ -257,13 +269,15 @@ export class Landscape {
           vec2 p=field.xz;
           if(inCut(p))discard;
           vec2 uvNL=coord(p);
-          vec3 mask=texture2D(atlas,uvNL).rgb;
+          vec4 channels=texture2D(atlas,uvNL);
+          vec3 mask=channels.rgb;
           float coast=mix(mask.r,textureLod(atlas,uvNL,1.).r,scaleMix);
           // A narrow channel may be high in the hills. Require land on
           // both sides before drawing elevated water. The relief grid
           // itself is rectangular and extends beyond the exhibition edge.
-          bool inland=field.y>.1&&scaleMix<.99&&diagram<.5&&textureLod(atlas,uvNL,3.21).r>.57;
-          if(coast<.46&&!inland)discard;
+          bool inland=field.y>.1&&diagram<.5&&(${germany?'channels.a>.16||':''}textureLod(atlas,uvNL,3.21).r>.57);
+          bool lip=coast<.46&&!inland;
+          if(lip&&(field.y<.11||distant>5340.||diagram>.25))discard;
           float de=smoothstep(.88,.967,mask.g/max(.3,mask.r));
           vec3 grass=greens(p,de);
           float bank=textureLod(atlas,uvNL,1.8+scaleMix*.65).r;
@@ -310,11 +324,54 @@ export class Landscape {
             ink=mix(ink,vec3(.99,.878,.61),rim*.83);
             grass=mix(grass,ink,scaleMix*.96);
           }
+          ${germany?`// Broad hillshade reads even on the whole-country board. Close to
+          // the ground the sun lights the actual facets and scree takes
+          // over only on the steeper slopes beyond the railway terraces.
+          if(field.y>1.&&diagram<.98){
+            float radius=clamp(distant*.00153,64.,351.);
+            vec2 de=vec2(radius,0.);
+            vec2 grad=vec2(height(p+de)-height(p-de),height(p+de.yx)-height(p-de.yx))/(2.*radius);
+            float grade=length(grad);
+            float shade=clamp(dot(grad,vec2(.73,.69))*1.92,-.26,.245);
+            float ridge=noise(p*.0157)*.57+noise(p*.047)*.21+noise(p*.0039)*.22;
+            float slope=grade+.055*(ridge-.46);
+            float cliff=smoothstep(.211,.583,slope)*smoothstep(21.,132.,field.y);
+            float alpine=smoothstep(276.,381.,field.y+ridge*39.);
+            float pine=smoothstep(.055,.285,slope)*smoothstep(22.,78.,field.y)*(1.-alpine);
+            grass=mix(grass,vec3(.135,.299,.228)+ridge*.151,pine*(.694-.35*mask.b));
+            if(cliff+alpine>.014){
+              // A tilted bedding plane follows the contours. Bare stone
+              // shows through on windward faces, snow settles in hollows.
+              float near=1.-smoothstep(1250.,5790.,distant);
+              vec2 uv=vec2(dot(p,vec2(.84,.54)),field.y+dot(p,vec2(.19,-.081)));
+              float beds=noise(uv*vec2(.040,.159)+6.55*ridge);
+              float frost=noise(p*.051+ridge*4.81);
+              float split=noise(uv*vec2(.217,.071)+4.14*frost);
+              float face=mix(ridge,.36*ridge+.33*beds+.31*split,near);
+              float ledge=near*(.5-smoothstep(.23,.66,beds+.3*(split-.5)));
+              vec3 rock=mix(vec3(.276,.309,.346),vec3(.752,.726,.682),face)+.084*ledge;
+              float cover=clamp(cliff*(.7+ridge*.53)+alpine*.849,0.,1.);
+              grass=mix(grass,rock,cover);
+              float exposed=smoothstep(.42,.75,grade+near*(.35*beds+.32*frost-.266));
+              float cap=smoothstep(354.,439.,field.y+29.*ridge-64.*grade+near*42.*(frost-.5));
+              vec3 snow=mix(vec3(.716,.813,.881),vec3(.964,.969,.985),.26+face*.714);
+              grass=mix(grass,snow,max(cap,snowCover*.91)*max(alpine,cliff)*(1.-.923*exposed));
+            }
+            grass*=1.+shade*mix(.51,1.,scaleMix)*(.42+.58*daylight);
+          }`:''}
           if(inland&&coast<.485){
             float wave=noise(vec2(field.x*.057+life*.27,field.z*.425+life*.43));
             vec3 stream=mix(vec3(.159,.369,.40),vec3(.319,.626,.655),.32*wave+bank*.56);
             stream+=vec3(.3,.37,.4)*smoothstep(.75,.938,wave);
-            grass=mix(grass,stream,1.-smoothstep(.439,.485,coast));
+            float edge=1.-smoothstep(.4,.485,coast);
+            vec3 lake=mix(vec3(.267,.515,.63),vec3(.57,.788,.78),bank*.77+.43*wave);
+            lake+=vec3(.43,.49,.42)*smoothstep(.87,.982,wave);
+            grass=mix(grass,mix(stream,lake,1.-smoothstep(.13,.49,bank)),edge);
+          }else if(lip){
+            // Stacked strata along the oblique cut of the exhibition base.
+            float h=field.y+1.4*noise(p*.011);
+            float band=.085*noise(vec2(.027*h,.022*p.x+.005*p.y))+.031*cos(h*.81);
+            grass=mix(vec3(.446,.341,.243)+band,vec3(.697,.624,.491),smoothstep(.28,.463,coast));
           }
           diffuseColor.rgb=pow(max(grass,vec3(.001)),vec3(2.13));
         `).replace('#include <opaque_fragment>',`
@@ -449,7 +506,7 @@ export class Landscape {
     snowCover.value=w.snow
     u.eye.value.set(Math.round(center.x/20)*20,Math.round(center.z/20)*20)
     u.lod.value=d
-    this.land.geometry=d<2100&&(germany&&center.x>0||benelux&&center.z>20200||center.x>1020&&center.z>18600||center.x> -510&&center.x<13900&&Math.abs(center.z)<7412)?this.relief:this.plain
+    this.land.geometry=d<(germany?6550:2100)&&(germany||benelux&&center.z>20200||center.x>1020&&center.z>18600||center.x> -510&&center.x<13900&&Math.abs(center.z)<7412)?this.relief:this.plain
     this.ambient.color.setHex(0xdcefff).lerp(new T.Color(0x738ccf),night)
     this.ambient.groundColor.setHex(0xffdbb0).lerp(new T.Color(0x71588c),night)
     this.ambient.intensity=mix(.46,1.29+w.cloud*.6+m*.16,day)+w.flash*2.2

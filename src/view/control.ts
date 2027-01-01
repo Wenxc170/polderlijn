@@ -2,8 +2,9 @@ import type {Panels} from './panels.ts'
 import type {Station} from '../core/network.ts'
 import type {Train,Run} from '../core/sim.ts'
 import {almanac,origin,destination,publicNumber,type StopEntry,type Entry} from '../core/almanac.ts'
-import {layout,roadParts,trackTitle,published,trackFor,fixedRoad,possibleRoads,officialPlatforms,entryFloor,reachable,splitHall,deckRoads} from '../core/platforms.ts'
+import {layout,roadParts,trackTitle,published,trackFor,fixedRoad,possibleRoads,officialPlatforms,entryFloor,reachable,splitHall,deckRoads,corridorRoads} from '../core/platforms.ts'
 import {badge} from '../core/identity.ts'
+import {hubScale} from '../core/hubScale.ts'
 import {clock,HHMMSS} from '../core/math.ts'
 import {diagram,dayGrid,filterName,byTrack,stamp,type Movement,type Plan} from './controlChart.ts'
 import {btn,searchStations} from './templates.ts'
@@ -13,7 +14,7 @@ const key=(a:string,label:string,on=false,extra='')=>btn('rail-'+a,label,on?'hot
 const hubs='DBHBF DHHB DMH DFF DKK DTS DNN DKD DDH DLL DAH ASD UT RTD GVC LEDN EHV AH AMF BFN BFBMZ BFL LUX FLE FTH'.split(' ')
 const hours=(length:number)=>Array.from({length},(_,hour)=>'<option value="'+hour+'">'+stamp(hour*60)+'</option>').join('')
 const regionText=(s:Station)=>s.country==='BE'?'Infrabel · SNCB':s.country==='NL'?'ProRail · NS IFF':
-  s.country==='FR'?'SNCF · 跨境精选':s.country==='DE'?officialPlatforms.has(s.code)?'DB InfraGO · OpenStation':'德国 · GTFS.de':s.country==='AT'?'ÖBB':s.country==='CH'?'SBB':'CFL · ATP NeTEx'
+  s.country==='FR'?'SNCF · 跨境精选':s.country==='DE'?officialPlatforms.has(s.code)?'DB InfraGO · OpenStation':'德国 · GTFS.de':s.country==='AT'?'ÖBB':s.country==='CH'?s.code==='XCHBB'?'DB InfraGO · Basel Bad Bf':'SBB':'CFL · ATP NeTEx'
 
 // Explicit opt-in for stations where the operator did not publish the
 // track assignment. Allocate the whole day, with a minute of clearance.
@@ -22,7 +23,7 @@ function estimate(moves:Movement[],tracks:string[]){
   for(const m of moves.slice().sort((a,b)=>Math.min(a.arr,a.dep)-Math.min(b.arr,b.dep))){
     const first=Math.min(m.arr,m.dep)
     const e=m.entry!,idx=m.index!,st=e.calls[idx].st
-    const roads=splitHall(st)?deckRoads(entryFloor(st,e,idx),/^S\d*$/.test(e.kind)):tracks
+    const roads=splitHall(st)?deckRoads(entryFloor(st,e,idx),/^S\d*$/.test(e.kind)):corridorRoads(st,tracks,/^RB/.test(e.kind))
     const index=(Math.abs(e.number)*13+Number(!m.before))%roads.length
     const free=[...roads.slice(index),...roads.slice(0,index)].find(k=>last.get(k)!<first)
     if(!free)continue
@@ -312,7 +313,9 @@ export class StationControl {
     this.html('modes',key('ref',icon('clock',16)+' 图定回放',!live)+key('live',icon('signal',17)+' 沙盘联控',live))
     const count=info.groups.length?info.groups.length+' 座站台'+(s.country==='LU'||officialPlatforms.has(s.code)?'':'（估）')+'　':''
     const basis=s.code==='ES'?' · 4a / 4b 分隔':info.unknown.length?' · '+info.unknown.length+' 条编号待核':''
-    this.html('station',`<div><div><i>${s.code}</i><span>${s.country}　/　${regionText(s)}</span></div>
+    const scale=hubScale(s,info.tracks.length)
+    const model=info.tracks.length>=5&&s.groups.length>1?' · '+scale.tier+' 沙盘 '+scale.banks+' 组 '+scale.physical+' 线':''
+    this.html('station',`<div><div><i>${s.code}</i><span>${s.country}　/　${regionText(s)}${model}</span></div>
       <h2>${s.name}</h2><small>${count}${info.tracks.length} 条客运股道${basis}　·　${live?sim.tracks.at(s).size+' 列占用或预留':moves.length+' 次停靠'+(this.active.size?'　·　图定使用 '+this.active.size+' 道':'')}</small></div>
       <div class="rail-view">${key('topo','站场拓扑',!this.timeline&&!this.grid)}${key('graph','占用时距图',this.timeline)}${live?'':key('grid','全天使用',this.grid)}${key('fit',icon(this.fit?'plus':'minus',15),false,'aria-label="调整图幅"')}</div>`)
     this.get('.rail-diagram').classList.toggle('fit',this.fit)
@@ -407,7 +410,7 @@ export class StationControl {
     }
     if(prefix==='control'){
       const t=id?sim.trains.find(t=>t.id===+id):undefined
-      const st=sim.net.byCode[k]|| (p.shown==='station'?p.target:rig.stationInfo||(rig.train.calling?rig.train.from:rig.train.next))
+      const st=sim.net.byCode[k]|| (p.shown==='station'?p.target:rig.stationInfo||rig.train.publicStop)
       this.show(st,t);return true
     }
     if(!this.open)return false

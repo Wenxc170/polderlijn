@@ -29,9 +29,10 @@ function bel(g:Ctx,x:number,y:number,r:number){
   text(g,'B',x,y,r*1.6,r*2.01,white,800,'center')
 }
 export function stationPanel(st:Station){
-  const be=st.country==='BE',de=st.country==='DE',lu=st.country==='LU',fr=st.country==='FR'
+  const be=st.country==='BE',de=st.country==='DE'||st.code==='XCHBB',lu=st.country==='LU',fr=st.country==='FR'
+  const alpine=!de&&(st.country==='CH'||st.country==='AT')
   const {dual,legend,width,height}=namePanels(st)
-  const color=st.tram?0x424f53:lu?0xd08818:be?0x121e44:de?0x0c2252:0x174889
+  const color=st.tram?0x424f53:lu?0xd08818:be?0x121e44:de||alpine?0x0c2252:0x174889
   const texture=labelTexture(1024,Math.round(height*1024/width),g=>{
     const h=g.canvas.height
     if(st.tram){
@@ -51,6 +52,9 @@ export function stationPanel(st:Station){
       frame(g,h*.06,h*.06,1024-h*.12,h*.88,h*.065,'#0d2154',white,h*.039)
       g.letterSpacing='2.4px'
       legend.forEach((s,i)=>text(g,s.toUpperCase(),512,h*(dual?(.306+i*.39):.504),936,h*(dual?.423:.746),white,700,'center'))
+    }else if(alpine){
+      box(g,st.country==='CH'?'#003064':'#122b56',0,0,1024,h)
+      text(g,st.name,512,h*.5,969,h*.708,white,st.country==='CH'?600:500,'center')
     }else{
       box(g,de?'#0b2155':fr?'#26396d':'#17458b',0,0,1024,h)
       const title=st.name.replace(/\s*\(tief\)$/,'')
@@ -291,13 +295,39 @@ function defaultPlatform(g:Ctx,st:Station,d:Departure|undefined,t:number,lang:st
   }
   clockFace(g,908,131,99,t,blue,false)
 }
+// The cross-border services only publish a track once assigned. Do not
+// display the first road of the inventory as though it were scheduled.
+function alpinePlatform(g:Ctx,st:Station,d:Departure|undefined,t:number){
+  const at=st.country==='AT',blue=at?'#132956':'#052c5b',accent=at?'#d51e33':'#235892'
+  box(g,blue,0,0,1024,256)
+  box(g,accent,0,0,1024,10)
+  box(g,at?'#244273':'#16467e',0,10,189,246)
+  text(g,at?'Bahnsteig':'Gleis',94,56,163,39,white,500,'center')
+  text(g,displayTrack(d?.track||''),94,155,162,120,white,700,'center')
+  if(d){
+    text(g,d.scheduled,213,59,174,62)
+    const late=d.late>0
+    if(late){
+      box(g,white,407,31,117,55)
+      text(g,d.expected,465,59,107,39,blue,600,'center')
+    }
+    text(g,short(d),774,58,late?234:341,49,white,600,'right')
+    text(g,destinationName(d,'de'),212,137,559,65)
+    const route=via(d,'de').join(' – ')
+    text(g,d.changed?'Gleisänderung':route,213,213,562,40,d.changed?'#ffe698':light,500)
+  }else{
+    text(g,st.name,213,94,556,60)
+    text(g,'Keine Abfahrt',216,179,556,43,light,500)
+  }
+  clockFace(g,904,133,96,t,dark,false)
+}
 export const languageAt=(st:Station,t:number)=>st.bilingual?(Math.floor(t/9)%2?'fr':'nl'):st.language
 export function paintPlatform(g:Ctx,st:Station,rows:Departure[],t:number,odd:boolean){
   const lang=languageAt(st,t),c=st.country
   g.save()
-  if(rows[0]?.terminal&&['BE','DE','LU'].includes(c)){
+  if(rows[0]?.terminal&&['BE','DE','LU','CH','AT'].includes(c)){
     const h=boardLocation(st).height
-    const color=c==='DE'?'#0a2860':c==='LU'?'#073492':'#0968aa'
+    const color=lang==='de'?'#0a2860':c==='LU'?'#073492':'#0968aa'
     const alert=c==='DE'||lang==='de'?'Bitte nicht einsteigen':lang==='nl'?'Niet instappen':'Ne pas monter'
     box(g,color,0,0,1024,h)
     box(g,c==='BE'?dark:navy,0,0,1024,h*.31)
@@ -306,6 +336,8 @@ export function paintPlatform(g:Ctx,st:Station,rows:Departure[],t:number,odd:boo
     text(g,alert,512,h*.649,953,Math.min(124,h*.362),white,600,'center')
   }
   else if(c==='DE')germanPlatform(g,st,rows,t)
+  else if(st.code==='XCHBB'){g.scale(1,.8);germanPlatform(g,st,rows,t)}
+  else if(c==='CH'||c==='AT')alpinePlatform(g,st,rows[0],t)
   else if(c==='LU')cflPlatform(g,st,rows,t)
   else if(c==='BE')belgianPlatform(g,st,rows,t,lang)
   else defaultPlatform(g,st,rows[0],t,lang)
@@ -379,7 +411,7 @@ export function paintHall(g:Ctx,st:Station,rows:Departure[],t:number,odd:boolean
     text(g,st.tramLines,41,298,934,76,'#ffd139',700)
     return
   }
-  const be=st.country==='BE',lu=st.country==='LU',de=st.country==='DE',nl=st.country==='NL'
+  const be=st.country==='BE',lu=st.country==='LU',de=st.country==='DE'||st.code==='XCHBB',nl=st.country==='NL'
   if(lu)return auris(g,st,rows,t,odd)
   const lang=languageAt(st,t),fr=lang==='fr',du=lang==='nl'
   const titles=lang==='de'?'Abfahrt':fr?'Départs':'Vertrek'
@@ -407,10 +439,11 @@ export function paintHall(g:Ctx,st:Station,rows:Departure[],t:number,odd:boolean
     const rowsShown=nl?3:5
     const hh=nl?72:de?84:62,ht=(384-hh)/rowsShown
     const head=nl?navy:white
-    box(g,nl?'#ffcc18':de?'#0b2657':be?'#058cd3':lu?'#082f78':'#a2285d',0,0,1024,hh)
+    box(g,nl?'#ffcc18':de?'#0b2657':be?'#058cd3':st.country==='CH'?'#044987':st.country==='AT'?'#bc1730':'#a2285d',0,0,1024,hh)
     text(g,clock(t),19,31,172,45,head,500)
     text(g,de?'Abfahrt   Departure':lu?'Départs   Departures':titles,511,32,540,de?36:47,head,600,'center')
     if(be)bel(g,970,30,25)
+    if(!de&&lang==='de')text(g,st.country==='AT'?'Bahnsteig':'Gleis',961,37,107,26,white,500,'center')
     if(de){
       db(g,939,8,65)
       for(const [x,k] of [[16,'Zeit'],[224,'Zug'],[397,'Über'],[650,'Ziel'],[924,'Gleis']] as const)

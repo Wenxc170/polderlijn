@@ -1,6 +1,6 @@
 import type {Station} from '../core/network.ts'
 import type {Batch,Pt} from './kit.ts'
-import {person,type Props} from './props.ts'
+import {bicycle,person,type Props} from './props.ts'
 import {sign} from './hubDetails.ts'
 
 const pi=Math.PI,steel=0x627b83,white=0xf5f6f1,alloy=0xabbec3,ink=0x192935
@@ -69,7 +69,7 @@ function transfer(st:Station,b:Batch,g:Batch,p:Props){
   for(const k of [-1,1]){
     // Keep both stairways outside the bench, lighting and pedestrian
     // strips on the furthest islands. The gap in the bridge rail is real.
-    const v=k*17.293
+    const v=k*17.293+(k>0?st.forecourt:0)
     b.beam([first,bottom-.11,v],[last,top-.11,v],.343,steel,1.471)
     for(let i=0;i<n;i++){
       const x=first+step*i,h=bottom+depth*(i+1)/n
@@ -92,21 +92,21 @@ function transfer(st:Station,b:Batch,g:Batch,p:Props){
 }
 
 function tramDeck(st:Station,b:Batch,g:Batch,p:Props){
-  const y=st.y+8.147,walk=st.y+8.493
+  const y=st.y+8.147,walk=st.y+8.493,w=st.forecourt
   citadis(b,p,y)
-  b.box(track,y+4.762,-8.34,.051,.056,148.139,steel)
+  b.box(track,y+4.762,-8.34+w*.5,.051,.056,148.139+w,steel)
   for(const k of [-1,1]){
     const x=track+k*3.011
-    b.box(x,walk-.223,-1.959,3.132,.453,37.094,0xc7c3b9)
-    b.slab(track+1.559*k,walk+.013,-1.951,.206,37.079,white)
-    b.slab(track+1.887*k,walk+.019,-1.951,.078,37.089,0xfdc652)
-    const ends=k===1?[[-24.88,-18.168],[-16.426,16.426],[18.168,20.931]]:[[-24.88,20.931]]
+    b.box(x,walk-.223,-1.959+w*.5,3.132,.453,37.094+w,0xc7c3b9)
+    b.slab(track+1.559*k,walk+.013,-1.951+w*.5,.206,37.079+w,white)
+    b.slab(track+1.887*k,walk+.019,-1.951+w*.5,.078,37.089+w,0xfdc652)
+    const ends=k===1?[[-24.88,-18.168],[-16.426,16.426+w],[18.168+w,20.931+w]]:[[-24.88,20.931+w]]
     for(const [a,c] of ends){
       const z=(a+c)*.5
       b.box(track+4.621*k,y+.593,z,.173,1.193,c-a,white)
       b.box(track+4.621*k,y+1.236,z,.166,.146,c-a,red)
     }
-    for(const z of [-12.617,6.123]){
+    for(const z of w?[-12.617,6.123,26.85,46.3]:[-12.617,6.123]){
       for(const s of [-1,1]){
         b.box(x+1.041*k,walk+1.514,z+s*2.041,.095,3.019,.088,steel)
         b.box(x+.149*k,walk+2.528,z+s*2.041,1.865,.082,.123,white)
@@ -116,27 +116,27 @@ function tramDeck(st:Station,b:Batch,g:Batch,p:Props){
       sign(b,p,'RandstadRail',x+1.137*k,walk+2.876,z,5.055,.709,-k*pi/2,red)
       b.box(x+1.032*k,walk+2.374,z,.178,.081,4.112,night,-.798)
     }
-    for(let i=0;i<12;i++){
+    for(let i=0;i<(w?27:12);i++){
       const z=-14.319+i*2.535
       if((i+k)%5===0)continue
       p.place('local'+i%7,()=>person(i%7),x+(i%3-1)*.493,walk+.011,z+.478*Math.cos(i), (k>0?pi:0)+.241*Math.sin(i))
     }
-    for(const z of [-7.019,7.019]){
+    for(const z of w?[-7.019,7.019,w-7.019,w+7.019]:[-7.019,7.019]){
       b.box(x,st.y+4.163,z,.535,6.266,.569,alloy)
       for(const s of [-1,1])b.beam([x,st.y+5.342,z],[x,st.y+7.349,z+s*1.957],.298,white)
     }
-    for(const z of [-18,-10,-2,6,14])b.box(x,st.y+7.225,z,.209,.135,6.652,night,-.815)
-    for(const z of [-76,-58,-38,29,46,61]){
+    for(let z=-18;z<=14+w+.6;z+=8)b.box(x,st.y+7.225,z,.209,.135,6.652,night,-.815)
+    for(const z of [-76,-58,-38,29+w,46+w,61+w]){
       b.box(track+3.069*k,y+2.528,z,.145,5.241,.139,steel)
       b.beam([track+3.069*k,y+3.731,z],[track+1.467*k,y+4.81,z],.086,alloy)
       b.box(track+1.547*k,y+4.846,z,3.147,.132,.128,steel)
     }
   }
-  for(const z of [-18.841,15.477]){
+  for(const z of w?[-18.841,15.477,32.441,w+15.477]:[-18.841,15.477]){
     for(const k of [-1,1])b.box(track+k*3.922,y+2.413,z,.115,4.879,.113,steel)
     b.box(track,y+4.838,z,7.956,.139,.132,steel)
   }
-  for(const z of [-38.24,20.337]){
+  for(const z of [-38.24,20.337+w]){
     const base=st.ground+.111
     b.box(track,base+5.019,z,1.124,10.039,1.349,alloy)
     for(const k of [-1,1]){
@@ -149,14 +149,26 @@ function tramDeck(st:Station,b:Batch,g:Batch,p:Props){
 }
 
 function passage(st:Station,b:Batch,g:Batch,p:Props){
-  const y=st.ground+.147,h=st.y+1.072
+  const y=st.ground+.147,h=st.y+1.072,extra=st.forecourt,centre=extra/2
   // West face beneath the terminal: street doors and a mezzanine behind
   // the tall curtain wall. The concourse continues behind all buffers.
-  b.box(-53.936,h-.147,0,1.264,.287,37.07,0xc8c4b9)
-  b.box(-54.983,y+4.266,0,2.727,.281,37.219,white)
-  b.box(-56.179,y+4.093,0,.143,.105,36.977,night,-.944)
-  b.at(-54.654,y,0,pi/2,()=>{
-    for(let i=-5;i<=5;i++){
+  if(extra){
+    // Continue the common concourse between the two independent fans.
+    b.box(-51.191,h*.5-.1,centre,4.34,h-.15,extra-37.21,0x988d7e)
+    b.box(-51.191,h-.112,centre,4.348,.178,extra-37.286,0xd5cdbb)
+    for(const side of [-1,1]){
+      const z=centre+side*10.88
+      b.box(-52.55,h+4.981,z,.414,.184,10.334,blue)
+      sign(b,p,side===1?'Sporen  7 – 12   →':'←   Sporen  1 – 6',-52.31,h+4.073,z,10.248,1.468,-pi/2,0x163e69)
+      for(const i of [-1,1])b.box(-52.53,h+10.693,z+i*4.03,.09,11.493,.092,steel)
+    }
+  }
+  b.box(-53.936,h-.147,centre,1.264,.287,37.07+extra,0xc8c4b9)
+  b.box(-54.983,y+4.266,centre,2.727,.281,37.219+extra,white)
+  b.box(-56.179,y+4.093,centre,.143,.105,36.977+extra,night,-.944)
+  b.at(-54.654,y,centre,pi/2,()=>{
+    const n=extra?11:5
+    for(let i=-n;i<=n;i++){
       const x=3.277*i
       b.box(x,2.062,.071,3.216,4.079,.16,steel)
       for(const k of [-1,1]){
@@ -165,21 +177,26 @@ function passage(st:Station,b:Batch,g:Batch,p:Props){
       }
       b.panel(x,2.873,.226,3.051,.107,yellow)
     }
-    b.box(0,9.462,.843,34.862,.352,.389,alloy)
-    b.box(0,9.252,.838,34.239,.122,.199,night,-.779)
-    for(let i=-3;i<=3;i++)b.box(i*5.393,6.882,.343,.198,4.907,.231,white)
+    b.box(0,9.462,.843,34.862+extra,.352,.389,alloy)
+    b.box(0,9.252,.838,34.239+extra,.122,.199,night,-.779)
+    const posts=extra?7:3
+    for(let i=-posts;i<=posts;i++)b.box(i*5.393,6.882,.343,.198,4.907,.231,white)
   })
-  sign(b,p,'Den Haag Centraal',-55.044,y+6.752,0,22.044,2.771,pi/2)
-  sign(b,p,'Tram   ·   Bus   ·   Metro  E',-56.467,y+4.113,0,14.419,.837,pi/2)
-  sign(b,p,'↑   Centrum       Uitgang',-54.247,h+3.156,-.184,12.296,1.324,-pi/2)
-  b.box(-51.587,h+4.009,0,.319,.154,10.783,steel)
-  b.box(-51.587,h+3.879,0,.223,.084,10.388,night,-.719)
+  sign(b,p,'Den Haag Centraal',-55.044,y+6.752,centre,22.044,2.771,pi/2)
+  sign(b,p,'Tram   ·   Bus   ·   Metro  E',-56.467,y+4.113,centre,14.419,.837,pi/2)
+  sign(b,p,'↑   Centrum       Uitgang',-54.247,h+3.156,centre-.184,12.296,1.324,-pi/2)
+  for(const v of extra?[0,extra]:[0]){
+    b.box(-51.587,h+4.009,v,.319,.154,10.783,steel)
+    b.box(-51.587,h+3.879,v,.223,.084,10.388,night,-.719)
+    for(const k of [-1,1]){
+      b.box(-51.588,h+3.588,v+k*4.994,.149,7.217,.165,white)
+      for(let j=0;j<7;j++)p.place('local'+j,()=>person(j),-50.231+.522*Math.sin(j),h+.026,v+k*(1.024+2.595*j+.429*Math.cos(j)),pi+.397*Math.cos(j))
+      for(let j=0;j<6;j++)p.place('local'+j,()=>person(j),-58.193+1.089*Math.cos(j),y+.015,v+k*(2.684+2.441*j+.54*Math.sin(j)),.415*j)
+    }
+  }
   for(const k of [-1,1]){
-    b.box(-51.588,h+3.588,k*4.994,.149,7.217,.165,white)
-    for(let j=0;j<7;j++)p.place('local'+j,()=>person(j),-50.231+.522*Math.sin(j),h+.026,k*(1.024+2.595*j+.429*Math.cos(j)),pi+.397*Math.cos(j))
-    for(let j=0;j<6;j++)p.place('local'+j,()=>person(j),-58.193+1.089*Math.cos(j),y+.015,k*(2.684+2.441*j+.54*Math.sin(j)),.415*j)
     for(const x of [-49.922,-39.981,-28.413,-17.012,-6.803,3.768,14.059,24.396]){
-      const z=k>0?20.437:-40.429
+      const z=k>0?20.437+st.forecourt:-40.429
       // The tram deck passes through the roof envelope at the west end.
       if(x<-38)continue
       b.box(x,st.ground+11.09,z,.151,21.879,.243,alloy)
@@ -187,11 +204,11 @@ function passage(st:Station,b:Batch,g:Batch,p:Props){
       b.beam([x,st.ground+14.71,z],[x-3.749,st.ground+21.737,z],.109,alloy)
     }
     for(const h0 of [4.256,9.513,14.816,18.347]){
-      const z=k>0?20.437:-40.429
+      const z=k>0?20.437+st.forecourt:-40.429
       b.box(-5.917,st.ground+h0,z,61.209,.151,.154,steel)
       if(h0<5||h0>17)b.box(-5.917,st.ground+h0-.112,z,.281,.071,.251,night,-.866)
     }
-    g.panel(-5.924,st.ground+13.128,k>0?20.454:-40.468,61.206,17.666,0x93c7d5)
+    g.panel(-5.924,st.ground+13.128,k>0?20.454+st.forecourt:-40.468,61.206,17.666,0x93c7d5)
   }
   b.box(-7.734,y+3.498,-38.164,62.022,.254,2.617,white)
   b.box(-7.734,y+3.322,-39.427,61.467,.111,.112,night,-.854)
@@ -203,16 +220,86 @@ function passage(st:Station,b:Batch,g:Batch,p:Props){
   sign(b,p,'Den Haag Centraal',-7.753,y+4.752,-37.694,14.827,1.611,pi)
 }
 
+// Koningin Julianaplein. Keep the middle walk clear from the street
+// to the doors. Both rows of trees frame the view of the tram deck.
+function julianaplein(st:Station,b:Batch,p:Props){
+  const y=st.ground+.153,mid=st.forecourt/2,width=39.96+st.forecourt
+  b.box(-68.12,y-.132,mid,19.954,.264,width,0xc6baa9)
+  for(let k=-4;k<=4;k++){
+    b.slab(-68.115+2.307*k,y+.009,mid,.047,width,0xa59990)
+  }
+  for(let k=0;k<=Math.round(width/2);k++){
+    const z=mid+width*(k/Math.round(width/2)-.5)
+    b.slab(-68.119,y+.014,z,19.95,.042,0xa99d92)
+  }
+  for(const side of [-1,1]){
+    const z=mid+side*(width/2-5.28)
+    for(const x of [-65.147,-74.242]){
+      for(let j=0;j<(st.forecourt?4:2);j++){
+        const v=z-side*8.233*j
+        b.box(x,y+.186,v,2.311,.372,4.741,0x948c84)
+        b.box(x,y+.384,v,1.784,.051,4.374,0x6e8748)
+        p.tree(x,y+.385,v,5.159+.622*Math.cos(j))
+        for(const k of [-1,1]){
+          p.shrub(x+.282*k,y+.382,v+1.346*k,.729)
+          for(let h=0;h<3;h++)b.box(x+(1.021+h*.142)*k,y+.471,v,.114,.13,4.753,0x99714d)
+        }
+        if(j%2===0)p.lamp(x+.019,y+.027,v-side*3.298,pi/2)
+      }
+    }
+    const edge=mid+side*(width/2-1.624)
+    for(let i=0;i<16;i++){
+      const x=-62.43-.894*i,c=i%5
+      b.box(x,y+.288,edge,.069,.57,.039,steel)
+      if(i%5!==2)p.place('park'+c,()=>bicycle(c,false),x+.146,y+.046,edge+.167*side,pi*.392)
+    }
+    b.box(-69.174,y+.57,edge,13.551,.087,.063,steel)
+    b.slab(-68.1,y+.025,mid+side*2.877,19.776,.307,0xeadebb)
+    for(let i=0;i<5;i++){
+      const id=(i+(side+1)*2)%7
+      p.animate('person'+id,()=>person(id),-78.04,-55.158,mid+side*(.676+1.697*(i%2)),y+.029,0,side*1.264,i*4.676+.276*id,.179,true)
+    }
+    if(st.forecourt)for(let i=0;i<6;i++){
+      const id=(i+(side+1))%7
+      p.animate('person'+id,()=>person(id),mid-width*.49,mid+width*.49,69.163+side*.703,y+.025,pi/2,side*1.3,6.562+12.838*i,.17,true)
+    }
+  }
+}
+
+// Keep the glass canopy and cross-station tram deck visible when the
+// adjoining Hollands Spoor district takes over the fine detail budget.
+export function hagueApproach(st:Station,b:Batch){
+  const extra=st.forecourt,y=st.ground,h=y+22.074
+  const rows=extra?10:6,dz=(61.572+extra)/rows,centre=extra*.5
+  b.box(-7.93,y+7.17,-29.011,61.72,14.34,16.8,0x6893a4,.2)
+  b.box(-16.06,h-.185,centre-10.04,83.13,.378,61.57+extra,0x8fb7c1,.1)
+  b.box(-54.497,y+10.538,centre-11.37,.231,21.41,56.76+extra,0x6f9ba9,.29)
+  b.box(-5.924,y+13.128,20.46+extra,61.206,17.666,.167,0x74a6b6,.2)
+  b.box(track,st.y+7.677,centre-9.938,7.34,.779,169.78+extra,0x929c9e)
+  for(const k of [-1,1]){
+    b.box(track+k*3.386,st.y+8.662,centre-9.938,.221,1.469,169.78+extra,white)
+    b.box(track+k*3.386,st.y+9.43,centre-9.938,.235,.225,169.78+extra,red)
+    b.box(track,y+9.161,k===1?67.83+extra:-87.71,12.22,18.322,19.87,steel)
+  }
+  for(let i=0;i<8;i++)for(let j=0;j<rows;j++){
+    const x=-57.621+(i+.5)*10.391,z=-40.826+(j+.5)*dz
+    for(const k of [-1,1])for(const sign of [-1,1])
+      b.beam([x+k*5.195,h+.1,z],[x,h+.1,z+sign*dz*.5],.319,white)
+  }
+}
+
 // Shaded diamond vents are recessed below the glass roof. Staggered
 // lighting is strongest above the tram and the transverse concourse.
 export function denHaag(st:Station,b:Batch,g:Batch,p:Props){
   tramDeck(st,b,g,p)
   passage(st,b,g,p)
+  julianaplein(st,b,p)
   const top=st.ground+22.074
-  for(let i=0;i<8;i++)for(let j=0;j<6;j++){
-    const x=-57.621+(i+.5)*10.391,z=-40.826+(j+.5)*10.262
+  const rows=st.forecourt?10:6,dz=(61.572+st.forecourt)/rows
+  for(let i=0;i<8;i++)for(let j=0;j<rows;j++){
+    const x=-57.621+(i+.5)*10.391,z=-40.826+(j+.5)*dz
     const low:Pt=[x,top-1.426,z]
-    const v:Pt[]=[[x-5.138,top,z],[x,top,z-5.052],[x+5.138,top,z],[x,top,z+5.052]]
+    const v:Pt[]=[[x-5.138,top,z],[x,top,z-dz*.492],[x+5.138,top,z],[x,top,z+dz*.492]]
     for(let k=0;k<4;k++){
       const a=v[k],c=v[(k+1)%4]
       const at=(q:Pt,t:number):Pt=>[x+(q[0]-x)*t,low[1]+1.426*t,z+(q[2]-z)*t]

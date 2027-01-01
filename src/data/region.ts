@@ -21,6 +21,16 @@ export const stationData:Record<string,(number|string)[]>=extra?{...dutch,...ext
 export const stationCount=Object.keys(stationData).length
 export const alias:Record<string,string[]>=extra?{...extra.aliases,DAH:['Aix-la-Chapelle','Aachen Hauptbahnhof'],FLE:['Lille-Europe'],DGR:['Gronau Westfalen'],...german?.aliases}:{}
 export const adjust:Record<string,number[]>=extra?{...extra.adjust,...german?.adjust}:{}
+// At model scale parallel lines would cross the passenger platforms at
+// Silly and Hollerich, and the outer stair at Lembeek. Only the drawing
+// centres shift (23, 16 and 3 m respectively), never the geographic data.
+if(extra){
+  adjust.BFIL=[3.934845,50.663259]
+  adjust.LHO=[6.116569,49.593125]
+  adjust.BFLB=[4.221377,50.715175]
+  // Space for the full Willemsspoortunnel ramp south of the river.
+  if(de)adjust.RTZ=[4.51358,51.90138]
+}
 export function centre(key:string,row:(number|string)[]):[number,number]{
   const pair=adjust[key]
   return pair?[pair[0],pair[1]]:[+row[1],+row[2]]

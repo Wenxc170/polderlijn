@@ -15,6 +15,8 @@ import { Station } from './core/network.ts'
 import { planRoad } from './world/roadPlan.ts'
 import type { ViewMode } from './view/camera.ts'
 import { clamp } from './core/math.ts'
+import { vistas } from './core/experience.ts'
+import { floors } from './view/sections.ts'
 import { secondsPerTick } from './core/weather.ts'
 
 const boot=document.querySelector<HTMLElement>('#boot')!
@@ -55,11 +57,20 @@ class Game {
     sim.onAlight=t=>{
       if(rig.train!==t)return
       if(rig.mode!=='free'){
-        rig.stand(t.floor,t.platform,-t.link.port(t.from))
-        this.hud.notice(t.number+' · 已到达 '+t.from.name+'，本次沙盘旅程结束')
+        if(t.crossing){
+          rig.free()
+          this.hud.notice(t.number+' 已驶出沙盘，继续开往 '+t.headsign)
+        }else{
+          rig.stand(t.floor,t.platform,-t.link.port(t.from))
+          this.hud.notice(t.number+' · 已到达 '+t.from.name+'，本次沙盘旅程结束')
+        }
         if(this.panels.shown==='train')this.panels.close()
       }
-      rig.train=sim.board(t.from,1)[0]?.train||sim.running.find(q=>q!==t)!
+      if(t.crossing){
+        if(this.panels.shown==='train')this.panels.close()
+        if(this.world.map.train===t)this.world.map.open('',rig)
+      }
+      rig.train=sim.board(t.crossing?t.to:t.from,2).find(r=>r.train!==t)?.train||sim.running.find(q=>q!==t)!
     }
     let px=0,py=0,count=0,mode=0
     const clearHover=()=>{this.pendingHover=undefined;this.markers.hover=null}
@@ -301,9 +312,51 @@ class Game {
 declare global {
   interface Window {polder?: {readonly ready:boolean, stats:()=>unknown, scene:(name:string)=>void,game:Game,road:(id:number)=>ReturnType<typeof planRoad>}}
 }
+// An offline album link uses the public travel guide, independent of the
+// review interface. Unknown stations in a regional build keep its home view.
+function openBookmark(game:Game){
+  const dest=new URLSearchParams(location.hash.slice(1))
+  const {net,camera,sim}=game.world
+  const view=dest.get('view')
+  if(view&&/^\d{1,3}$/.test(view)&&vistas[+view]&&net.byCode[vistas[+view].code]){
+    game.panels.vista(+view)
+    camera.snap()
+    return
+  }
+  const code=dest.get('hall')||dest.get('station')||''
+  if(!/^[A-Z0-9]{1,12}$/.test(code)||!net.byCode[code])return
+  const station=net.byCode[code].main,at=dest.get('at')
+  if(at&&/^(?:[01]\d|2[0-3])[0-5]\d$/.test(at)){
+    const hour=Number(at.slice(0,2))+Number(at.slice(2))/60
+    if(sim.day)sim.seek(hour)
+    sim.weather.set(hour,'sun',true)
+  }
+  game.panels.visit(station)
+  // Offsets follow the local rail frame. A valley view can be much
+  // wider than the yard, especially on a portrait screen.
+  const shot=dest.get('frame')
+  if(shot&&/^(?:-?\d{1,4},){5}\d{1,4}$/.test(shot)){
+    const [u,v,range,yaw,pitch,height]=shot.split(',').map(Number)
+    if(Math.abs(u)<=500&&Math.abs(v)<=500&&range>=40&&range<=2600&&pitch>=8&&pitch<=150&&height<=6000){
+      camera.dest={...station.local(u,v),y:station.ground+height/100,
+        pitch:pitch/100,yaw:yaw/100-Math.atan2(station.axis.z,station.axis.x),
+        dist:range*Math.max(1,1.16/camera.camera.aspect)}
+    }
+  }
+  camera.snap()
+  if(dest.has('hall')){
+    const i=floors(station)?.findIndex(q=>q.passage)??-1
+    if(i<0)return
+    camera.showLevel(station,i)
+    game.action('passage-'+station.code)
+    if(dest.get('to')==='lift')game.action('inlift')
+    if(dest.get('to')==='platform')game.action('upstairs')
+  }
+}
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
   try {
     const game=new Game()
+    if(location.hash)openBookmark(game)
     if(new URLSearchParams(location.search).has('review')){
       const {net,geography}=game.world
       window.polder={get ready(){return game.ready},stats:()=>game.world.stats(),scene:name=>game.scene(name),game,

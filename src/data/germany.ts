@@ -14,8 +14,7 @@ export interface GermanNetwork {
   plates:PlatformPack
   links:Record<string,[boolean,number[][],number,number,number?,number?]>
   services:unknown[][]
-  // Full-book coverage: railway interchange, through traffic, street stop.
-  light?:{stations:Record<string,[0|1|2,string]>,edges:string[],operators:string[]}
+  interchanges?:Record<string,string>
   chinese:Record<string,string>
   motor?:Record<string,[number,number,string][]>
   turns?:[string,number,string,number,('subway'|'over')?][]

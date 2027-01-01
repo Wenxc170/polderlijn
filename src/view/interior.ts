@@ -65,8 +65,8 @@ export class Interior {
       q('.cab-lcd strong').textContent=t.number
       q('.cab-lcd strong').style.setProperty('border-left','4px solid '+livery(t).dot)
       q('.cab-lcd strong').style.setProperty('padding-left','5px')
-      q('.cab-lcd i').textContent=weather.midnightPass>=0&&weather.midnightPass<49?'Perron 0':t.next.name
-      q('.cab-lcd label').textContent=(km>=1?km.toFixed(1)+' km':Math.round(km*1000)+' m')+'  ·  '+t.waitText
+      q('.cab-lcd i').textContent=weather.midnightPass>=0&&weather.midnightPass<49?'Perron 0':t.nextName
+      q('.cab-lcd label').textContent=(t.crossing?'距图界 ':'')+(km>=1?km.toFixed(1)+' km':Math.round(km*1000)+' m')+'  ·  '+t.motion
       q('.cab-keys b').textContent=String(limit)
       q('.cab-keys b').classList.toggle('danger',t.kmh>limit+1||!limit)
       q('.wiper').classList.toggle('sweep',weather.rain>.2&&!rig.nightCab)

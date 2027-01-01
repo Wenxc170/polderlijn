@@ -14,7 +14,7 @@ const burgundy=0x902c44,marine=0x1f4265,teal=0x476963
 export function capitalRoof(st:Station,b:Batch,z:number,gl?:Batch){
   const lux=st.code==='LUX',midi=st.code==='BFBMZ'
   if(!lux&&!midi&&st.code!=='BFBN')return false
-  if(lux&&z< -10)return true
+  if(lux&&!st.annex&&z< -10)return true
   const express=midi&&!st.annex&&z<0
   const trim=express?burgundy:lux?teal:midi?marine:0x617980
   const y=st.y+1.046,h=y+(lux?5.24:midi?5.274:4.86),x=express?1.685:0
@@ -158,11 +158,10 @@ export function cityDoors(st:Station,b:Batch,p:Props){
   inscription(p,label,dx,y+5.264,z-4.882,half===3?17.78:25.228,1.173,central?'#ac8953':north?'#1f4265':'#902c44','#fff6da',Math.PI)
   if(midi)inscription(p,'✦   Eurostar    ·    London',0,y+8.712,z-.47,14,2.104,'#1a2f4a','#ffe491',Math.PI)
   if(north)inscription(p,'B',0,y+14.051,z-.613,1.787,1.846,'#efeadc','#1f4265',Math.PI)
-  if(central)jonctionSquare(b,p,y)
+  if(central)jonctionSquare(b,p,y+(st.jonction?.572:0))
 }
 
-// The two eastern tracks are underground. Keep the inspection cut over the
-// western four open and carry a low pedestrian garden over the second bore.
+// A raised pedestrian garden over the eastern bores connects to the metro.
 function jonctionSquare(b:Batch,p:Props,y:number){
   const z=37.45
   b.box(0,y-.069,z,110.83,.431,33.649,0xb7ac9a)
@@ -215,7 +214,7 @@ export function capitalSilhouette(st:Station,b:Batch){
     b.box(-17.721,y+13.618,-26.847,7.226,27.389,8.36,stone)
     b.cylinder(-17.72,y+31.321,-26.847,5.269,10.36,teal,.286,6)
     b.box(-1.642,y+6.532,-18.219,86,.294,8.7,0x92b8ba)
-    rotundas(b,y)
+    rotundas(b,y,undefined,st.forecourt)
   }else if(st.code==='BFBMZ'||st.code==='BFBN'){
     const midi=st.code==='BFBMZ'
     b.box(0,y+6.48,-27.912,78.541,13.026,11.028,stone)
@@ -235,8 +234,8 @@ export function capitalSilhouette(st:Station,b:Batch){
 
 // Two former locomotive roundhouses on the Bonnevoie side. The high
 // clerestory and the saw-tooth rhythm remain readable at approach distance.
-export function rotundas(b:Batch,y:number,p?:Props){
-  const z=88.1
+export function rotundas(b:Batch,y:number,p?:Props,shift=0){
+  const z=88.1+shift
   b.box(0,y-.059,z,65.47,.277,34.86,0xbcae9c)
   for(const k of [-1,1]){
     const x=16.227*k,n=20

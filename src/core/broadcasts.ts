@@ -121,6 +121,7 @@ export class BroadcastPlanner {
       this.departure=call.key;this.due=now+16
       return call.item
     }
+    if(t.crossing)return
     const waiting=t.calling,moving=t.departed||t.pos>.01
     const station=waiting?t.from:t.next
     const visit=station.code+'/'+(waiting?t.stops:t.stops+1)

@@ -98,7 +98,7 @@ export class StationScreen {
   }
   // Build lazily, independent of text visibility and the current route filter.
   // Panning without a cursor and switching regions need no extra projections.
-  pick(x:number,y:number,radius:number,distance:number,allowed?:Set<Station>,trams=false){
+  pick(x:number,y:number,radius:number,distance:number,allowed?:Set<Station>){
     if(x<0||y<0||x>=this.width||y>=this.height)return
     const list=this.candidates(distance)
     if(this.indexed!==list)this.build(list)
@@ -110,7 +110,7 @@ export class StationScreen {
         const dx=x-xy[i*2],dy=y-xy[i*2+1],d=dx*dx+dy*dy
         if(d>limit||d===limit&&i>=best)continue
         const s=list[i]
-        if((allowed&&!allowed.has(s))||s.tram&&!trams&&distance>6600)continue
+        if((allowed&&!allowed.has(s)))continue
         best=i;limit=d
       }
     }

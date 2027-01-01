@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { Batch, glassMat, labelTexture, placard, type Pt } from './kit.ts'
+import {cityStation} from './cityStations.ts'
+import {fullCover,urbanRoof,urbanProfile} from './stationProfiles.ts'
 import { bicycle, person, Props } from './props.ts'
 import { centralHall, localHall } from './architecture.ts'
+import {raisedDeck,deckCanopy} from './raised.ts'
 import { hubs } from './centraal.ts'
 import { specialHall } from './provinces.ts'
 import { northHall } from './heritage.ts'
@@ -9,7 +12,10 @@ import {monumental,southernHall} from './southHalls.ts'
 import {gatewayHall} from './gateways.ts'
 import {brussels} from './brussels.ts'
 import {capitalRoof} from './capitalStations.ts'
+import {transfer} from './foyer.ts'
+import {hasFoyer} from '../core/concourse.ts'
 import {porcelain} from './delft.ts'
+import {concourseStyle} from './subsurface.ts'
 import {germanSheds,railwayHall,berlinTief} from './germanHalls.ts'
 import {berlinPlatform} from './berlin.ts'
 import {bufferFace,stuttgartCanopy} from './stuttgart.ts'
@@ -18,6 +24,7 @@ import {munich} from './munich.ts'
 import {kiel,kielBack} from './kiel.ts'
 import {antwerpPlatform,antwerpDeck} from './antwerpen.ts'
 import {amsterdam,amsterdamOpening,amsterdamPlatform} from './amsterdam.ts'
+import {bijlmer} from './bijlmer.ts'
 import {muiderpoort,muiderpoortPlatform} from './muiderpoort.ts'
 import {sloterdijk} from './sloterdijk.ts'
 import {stammstrecke,stammstreckePlatform} from './stammstrecke.ts'
@@ -25,10 +32,14 @@ import {dresden} from './dresden.ts'
 import {nuremberg,nurembergBase,nurembergPlatform} from './nuernbergPlatforms.ts'
 import {prints} from './stationGraphics.ts'
 import {guide} from './platformFurniture.ts'
+import {duivendrecht} from './duivendrecht.ts'
 import {PlatformBoards} from './platforms.ts'
-import {islands,hallPosition,hallHeight,kioskHeight,namePanels,platformLength,platformWidth,platformSection,longBufferFace} from '../core/fixtures.ts'
-import {bankEdges,edgeRun,germanStation,copingInset} from '../core/stationDesign.ts'
-import {entranceX,localIsland,localSteps,localShelter,platformBlock,copingBand} from './localStations.ts'
+import {islands,sidePlatform,hallPosition,hallHeight,kioskHeight,namePanels,platformLength,platformWidth,platformSection,longBufferFace,wellAt} from '../core/fixtures.ts'
+import {mountainStop,mountainStation} from './alpineRail.ts'
+import {bankEdges,edgeRun,ordinaryStation,copingInset} from '../core/stationDesign.ts'
+import {lowlandStop} from './lowlandStops.ts'
+import {entranceX,localIsland,localSteps,localShelter,platformBlock,copingBand,stairPortal} from './localStations.ts'
+import {hubWalk,linearRoof,longCanopy,subwayStairs,wavy} from './hubHalls.ts'
 import {carLength} from '../core/sim.ts'
 import { Station, type Network } from '../core/network.ts'
 import { fouls } from '../core/gauge.ts'
@@ -77,7 +88,7 @@ function vault(b:Batch,glass:Batch,y:number,start:number,end:number,z:number,r:n
     b.box((start+end)/2,base-.663,z+k*(r-.69),end-start,.105,.132,0xffe4a7,-.593)
   }
 }
-function shelter(b:Batch,glass:Batch,y:number,z:number,wide:boolean,modern=false){
+function shelter(b:Batch,glass:Batch,p:Props,y:number,z:number,wide:boolean,modern=false){
   const len=wide?54:26
   const top=y+5.17
   for(let j=-len/2+2;j<len/2;j+=7.1){
@@ -88,7 +99,10 @@ function shelter(b:Batch,glass:Batch,y:number,z:number,wide:boolean,modern=false
     glass.face([-len/2,top,z],[len/2,top,z],[len/2,top+.338,z+k*2.226],[-len/2,top+.338,z+k*2.226],0x99c8d1)
     b.box(0,top+.318,z+k*2.27,len,.241,.18,modern?0xd9dcd3:steel)
     b.box(0,top+.131,z+k*1.037,len,.209,1.05,0xa2bbbc)
-    for(let j=-len*.48;j<len*.5;j+=8.55)b.box(j,top-.017,z+k*1.087,4.173,.089,.13,0xffffcc,-.72)
+    for(let j=-len*.48;j<len*.5;j+=8.55){
+      b.box(j,top-.017,z+k*1.087,4.173,.089,.13,0xffffcc,-.72)
+      if(k===1)p.bulb(j,top-.069,z+k*1.087,4.22)
+    }
   }
 }
 function bikeParking(b:Batch,p:Props,x:number,y:number,z:number,angle:number,n:number,roof:boolean){
@@ -166,25 +180,34 @@ function tramShelter(b:Batch,glass:Batch,st:Station,z:number,y:number,outer:bool
 function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,panel:ReturnType<typeof stationPanel>,screen:T.Texture,net:Network){
   const big=st.lanes.length===4
   const length=platformLength(st)
-  const w=platformWidth(st,z),plan=germanStation(st),profile=platformSection(st)
+  const w=platformWidth(st,z),plan=ordinaryStation(st),profile=platformSection(st)
   const surface=st.y+1.046
   const modern=['RTD','GVC','UT','AH','SHL','LEDN','EHV'].includes(st.code)
-  const de=st.country==='DE',lu=st.country==='LU',be=st.country==='BE'
+  const de=st.language==='de',lu=st.country==='LU',be=st.country==='BE'
   const {width:signWidth,height:signHeight,texture}=panel
-  const west=st.code==='ASS'&&!!st.main.lower,muid=st.code==='ASDM'&&!!st.main.wing
+  const west=st.crossingDeck||st.code==='ASS'&&!!st.main.lower,muid=st.raisedConcourse||!!st.deck||st.crossingDeck&&st===st.main
   const bespokeAccess=muid||west||st.munichWest||st.code==='DDH'
-  const wall=st.tunnel||st.code==='DBHBF'||st.code==='ASD'||st.code==='BFN'||st.westtak?1.144:surface-st.ground
+  const wall=st.tunnel||st.code==='DBHBF'||st.code==='ASD'||st.code==='BFN'||st.westtak||st.crossingDeck&&st===st.main?1.144:surface-st.ground
   const front=z>10
-  const outer=!big||Math.abs(z)>10
+  const outer=sidePlatform(st,z)
   const nbg=nuremberg(st)
-  const access=nbg||!!plan&&!outer&&length>=40
+  const underpass=!st.deck&&subwayStairs(st)
+  const access=underpass||nbg||!!plan&&!outer&&length>=40
   const dutchHall=st.code==='RTD'||st.code==='UT'
-  const lift=dutchHall?9.95:st.main.lower?.annex&&!st.main.tunnel?interchangeX(st.main):Infinity
+  const lift=dutchHall?9.95:underpass||nbg?Infinity:hubWalk(st)||st.main.lower?.annex&&!st.main.tunnel?interchangeX(st.main):Infinity
   const ber=st.code==='DBHBF',asd=st.code==='ASD',ant=st.code==='BFN'&&!!st.main.lower
   const stairs=ant||ber&&(st.below||outer)
   const westTunnel=st.munichWest&&(st.code==='DML'||st.code==='DMP')
   if(westTunnel)stammstreckePlatform(st,b,surface,z,length,w)
-  else if(muid)muiderpoortPlatform(b,surface,z,length,w)
+  else if(muid){
+    const run=profile?.ends&&st.deck?Math.max(edgeRun(profile,-1,z,1),edgeRun(profile,1,z,1)):0
+    muiderpoortPlatform(b,surface,z,run?length-2*run-.09:length,w,st)
+    if(run&&profile)for(const s of [-1,1]){
+      const x=s*(length-run-.06)*.5
+      platformBlock(b,profile,x,surface-.73,z,run+.06,1.42,w,0x817c70)
+      platformBlock(b,profile,x,surface-.082,z,run+.06,.165,w,0xbab5a6)
+    }
+  }
   else if(asd)amsterdamPlatform(b,surface,z,length,w,!!st.annex)
   else if(ant||ber&&outer){
     // Keep the custom openings for the lifts and escalators. Only the
@@ -221,7 +244,7 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
       const gate=plan?entranceX(plan,z):0
       const segments=munichTerminal(st)?[[-end,16.78],[31.2,end]]:st.code==='DAK'&&st.main.wing?[[-end,-.48]]:nbg||bespokeAccess?[[-end,end]]:plan?[[-end,gate-1.625],[gate+1.625,end]]:z>0?[[begin,end]]:
         dutchHall&&st.annex&&z< -10?[[begin,-33.6],[-27.6,-4.25],[4.25,end]]:[[begin,-4.25],[4.25,end]]
-      if(plan)localSteps(b,st,plan,z,surface)
+      if(plan&&!st.deck)localSteps(b,st,plan,z,surface)
       for(const [start,stop] of segments){
         if(plan&&!plan.ends)b.box((start+stop)*.5,surface+.053,fence,stop-start,.132,.207,0xc8c2ad)
         const bars=Math.ceil((stop-start)/2.15),metal=modern?0x637985:0x315258
@@ -263,7 +286,7 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
   }
   const {points,y:h}=namePanels(st,z)
   for(const x of points){
-    if((stairs||asd||nbg||bespokeAccess)&&!x)continue
+    if((stairs||asd||nbg||bespokeAccess||underpass)&&!x||st.code==='RTD'&&x>9&&x<25)continue
     const post=lu?0xd19021:be&&st.name==='Namur'?0xba332c:de?0x788189:0x576571
     const outer=be||lu,offset=signWidth/2+(outer?.115:-.298)
     const full=h+(lu?.893:be?signHeight*.49:de?.378:0)
@@ -282,7 +305,10 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
     if(de)b.box(x,surface+h+signHeight*.5+.04,z,signWidth+.083,.045,.166,0x727b84)
     for(const sign of [-1,1])placard(p.root,texture,x,surface+h,z+.073*sign,signWidth,signHeight,sign===1?0:Math.PI)
   }
-  if(st.code==='SGL'||st.code==='BRN'){
+  const covered=fullCover(st)
+  if(covered){
+    // The full span is built once from all station banks.
+  }else if(st.code==='SGL'||st.code==='BRN'){
     // Keep the sightline to the timber hall and the balcony. Put the
     // smaller weather shelters by the outer waiting areas.
     const x=z>0?17.8:-17.8
@@ -298,8 +324,11 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
   }else if(st.streetStop)tramShelter(b,glass,st,z,surface,outer)
   else if(st.code==='DTS'&&!st.below)stuttgartCanopy(b,glass,st.y,z)
   else if(nbg)nurembergPlatform(b,glass,p,z,surface,!!st.annex)
-  else if(plan)localShelter(b,glass,p,st,plan,z,w,surface,access)
-  else if(!capitalRoof(st,b,z,glass)&&!dutchHall&&!asd&&!front&&!bespokeAccess&&st.code!=='AH'&&st.code!=='ED'&&!monumental(st)&&!germanSheds.has(st.code)&&(!['HLM','GN','AMF','GVC','LEDN'].includes(st.code)||z>0)&&!(z< -10&&st.code==='BFGSP')&&!st.tunnel)shelter(b,glass,st.y,z,big,modern)
+  else if(plan&&!st.centreIsland&&!(st.code==='DTCP'&&st.deck))localShelter(b,glass,p,st,plan,z,w,surface,!st.deck&&access)
+  else if(linearRoof(st))longCanopy(st,b,z,glass)
+  else if(!wavy(st)&&!capitalRoof(st,b,z,glass)&&!st.deck&&!dutchHall&&!asd&&!front&&!bespokeAccess&&st.code!=='AH'&&st.code!=='ED'&&!monumental(st)&&!germanSheds.has(st.code)&&(!['HLM','GN','AMF','GVC','LEDN'].includes(st.code)||z>0)&&!(z< -10&&st.code==='BFGSP')&&!st.tunnel)shelter(b,glass,p,st.y,z,big,modern)
+  if(!covered&&st.deck&&!plan&&!dutchHall&&st.code!=='DDH'&&st.deck!==3&&!wavy(st)&&!linearRoof(st)&&!monumental(st)&&!germanSheds.has(st.code)&&!['LEDN','HLM','BFGSP','EHST','EHV','BFR','BFBMZ','BFBN'].includes(st.code))deckCanopy(st,b,z,surface)
+  if(underpass)stairPortal(b,p,z,surface,3.227,true)
   const longRoof=st.code==='BFBN'||st.code==='BFBMZ'||st.code==='LUX'
   const poleAt=plan||st.code==='DTS'||west?[]:longRoof?[-36.45,38.966]:bespokeAccess||nbg&&st.annex||st.code==='DFF'?[-35,35]:st.streetStop?[-27.1,27.1]:big?[-35,-16,16,35]:[-29,29]
   if(!st.tunnel){
@@ -310,10 +339,12 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
       b.box(x,surface+2.279,z,.109,4.568,.14,steel)
       b.box(x,surface+4.58,z,1.544,.224,.356,steel)
       b.box(x,surface+4.434,z,1.446,.141,.265,0xfff3cb,-.98)
+      p.bulb(x,surface+4.397,z)
     }
   }
   for(const x of plan||st.streetStop?[]:big?[-31,-13.8,12.7,30.5]:[-24,0,24]){
-    if(asd&&amsterdamOpening(x,1.36)||west&&!x)continue
+    if(hasFoyer(st)&&Math.abs(x)<17)continue
+    if(asd&&amsterdamOpening(x,1.36)||(west||st.deck)&&!x||st.code==='RTD'&&x===12.7||st.deck===3&&x>20)continue
     if(ant&&outer&&Math.abs(x-z)<4)continue
     if(ber&&outer&&Math.abs(x-(st.below?-z:z))<4)continue
     b.box(x,surface+.42,z,2.701,.157,.69,0x92532b)
@@ -357,6 +388,8 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
   for(let i=0;i<n*4&&places.length<n;i++){
     const x=r.range(-length*.467,length*.467),k=r.pick([-1,1])
     if(big&&Math.abs(z)>10&&x<-28||front&&st.code==='ASD'&&x>13&&x<23&&k<0)continue
+    if(hasFoyer(st)&&x> -12.5&&x<15.2)continue
+    if(st.deck&&(Math.abs(x-wellAt(st))<5.52||st.code==='RTD'&&x>11&&x<24))continue
     if(Math.abs(x-lift)<1.952||lu&&Math.abs(Math.abs(x)-arm)<1.574)continue
     if(plan){
       if(Math.abs(x)>length*.5-6.47||outer&&Math.abs(x-entranceX(plan,z))<1.767)continue
@@ -379,24 +412,37 @@ function platform(b:Batch,glass:Batch,p:Props,st:Station,z:number,id:number,pane
     p.animate('person'+k,()=>person(k),start,length*.456,z+side*(access?1.367:plan?.693:asd||bespokeAccess?1.398:dutchHall?1.44:stairs?1.36:st.streetStop?1.09:.712),surface+.023,0,side*(.96+side*.086),offset,.026,true)
   }
 }
-function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
+function concourse(b:Batch,glass:Batch,p:Props,st:Station,name:T.Texture){
   const radius=st.tunnelRadius(0)
   const indoor=new Batch(),y=st.y
   const isAirport=st.code==='SHL'
-  const stripe=isAirport?0xffc31e:st.tram?0xce3431:st.country==='DE'?0x114181:st.code==='DT'?0x2b9ad7:0xe45d32
-  const sign=labelTexture(768,117,g=>{
+  const {wall,accent:stripe,poster,munich}=concourseStyle(b,st,radius)
+  const exit=(msg:string)=>labelTexture(768,117,g=>{
     g.fillStyle=isAirport?'#ffc914':'#153d74'
     g.fillRect(0,0,768,117)
     g.fillStyle=isAirport?'#191f2c':'#fafaf7'
     g.font='bold 69px Arial'
     g.textAlign='center'
-    g.fillText(isAirport?'↑   Schiphol Plaza':st.code==='DT'?'↑  Centrum  ·  TU Delft':st.code==='BFBNL'?'↑   Airport • Terminal':st.country==='BE'?'↑   Sortie • Uitgang':st.country==='DE'?'↑   Ausgang   ·   S   U':'↑   Uitgang • Centrum',384,84,715)
+    g.fillText(msg,384,84,715)
   })
+  const sign=exit(st.code==='DKFKB'?'↑  Terminal 1  ·  Terminal 2':isAirport?'↑   Schiphol Plaza':st.code==='DT'?'↑  Centrum  ·  TU Delft':st.code==='BFBNL'?'↑   Airport • Terminal':st.country==='BE'?'↑   Sortie • Uitgang':st.language==='de'?'↑   Ausgang   ·   S   U':'↑   Uitgang • Centrum')
   b.box(0,y-.819,0,113,.521,2*radius+1.964,0x45484a)
-  indoor.box(0,y+8.071,0,128,.925,2*radius+2,0x464e51)
+  const open=hasFoyer(st)
+  if(open)transfer(st,b,indoor,glass,p,radius)
+  else if(st.code==='DKFKB'){
+    for(const s of [-1,1])indoor.box(54.303*s,y+8.071,0,19.419,.925,2*radius+2,0x464e51)
+  }else indoor.box(0,y+8.071,0,128,.925,2*radius+2,0x464e51)
   for(let j=-7;j<7;j++){
     const x=(j+.5)*7.5
-    indoor.box(x,y+7.328,0,.829,.577,2*radius,0x7a8282)
+    if(open&&Math.abs(x)<14)continue
+    if(st.code==='DFFGG'){
+      // Express the in-situ concrete vault between the access openings.
+      for(let i=-10;i<10;i++){
+        const h=(j:number)=>y+7.914-2.097*(j/10)**4
+        const z=(j:number)=>j*(radius-.642)/10
+        indoor.beam([x,h(i),z(i)],[x,h(i+1),z(i+1)],.594,0xd4d8d1,.375)
+      }
+    }else indoor.box(x,y+7.328,0,.829,.577,2*radius,0x7a8282)
     for(const k of [-1,1]){
       if(Math.abs(x)<42&&radius>12&&(!st.tram||Math.abs(Math.abs(x)-15)>6)){
         if(st.code==='DT')porcelain(b,x,y+1.036,k*7.554,6.297,.257,true)
@@ -418,18 +464,11 @@ function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
   p.root.add(covered)
   for(const s of [-1,1]){
     const z=radius*s,side=s<0?0:Math.PI
-    b.box(0,y+3.991,z,111,9.59,1.34,0x8c969b)
-    if(!st.below){
-      const base=st.ground
-      b.box(0,base+.303,z,111.467,.661,1.948,0xd1d0bc)
-      b.box(0,base+.941,z,.128,.14,.122,steel)
-      b.box(0,base+1.66,z,111,.135,.136,steel)
-      b.box(0,base+1.143,z,111,.081,.075,steel)
-      for(let j=-17;j<=17;j++)b.box(j*3.23,base+1.116,z,.104,1.09,.104,steel)
-    }
+    const direction=munich?exit('←   S   '+(s>0?'Ostbahnhof':st.code==='DMH'?'Pasing':'Hauptbahnhof')):undefined
+    b.box(0,y+3.84,z,111,9.31,1.34,0x8c969b)
     for(let i=-6;i<=6;i++){
       const x=i*8.248
-      b.box(x,y+3.966,z-s*.689,8.19,5.672,.072,i%2?0xbfc7c4:0xabbbc6)
+      b.box(x,y+3.966,z-s*.689,8.19,5.672,.072,wall[Math.abs(i)%2])
       for(let j=0;j<6;j++)b.box(x,y+1.7+.864*j,z-s*.746,8.19,.018,.032,0x677983)
       b.box(x,y+3.621,z-s*.765,8.298,.261,.067,stripe,-.157)
       b.box(x,y+6.634,z-s*1.033,7.213,.137,.426,0xfbf6cd,-1.753)
@@ -438,28 +477,30 @@ function concourse(b:Batch,p:Props,st:Station,name:T.Texture){
         placard(p.root,name,x,y+3.65,z-s*.963,6.472,1.104,side)
       }else if(i%2===0){
         b.box(x,y+3.511,z-s*.881,5.42,1.011,.207,steel)
-        placard(p.root,sign,x,y+3.511,z-s*1.0,5.332,.923,side)
+        placard(p.root,Math.abs(i)===2&&direction?direction:sign,x,y+3.511,z-s*1.0,5.332,.923,side)
       }else{
         b.box(x,y+3.173,z-s*.826,2.707,3.966,.166,0x4a5a67)
-        for(let j=0;j<4;j++)b.box(x,y+1.641+.943*j,z-s*.953,2.583,.881,.12,[0x36739e,0x3ea7a6,0xf6b343,0xc75638][j],-.439)
+        if(poster)placard(p.root,poster,x,y+3.173,z-s*.93,2.549,3.761,side)
+        else for(let j=0;j<4;j++)b.box(x,y+1.641+.943*j,z-s*.953,2.583,.881,.12,[0x36739e,0x3ea7a6,0xf6b343,0xc75638][j],-.439)
       }
     }
-    if(radius>12){
-      // Stair flights lead from the outer platform to the edge of the cut.
+    if(radius>12&&!open){
+      // Railings end inside the headhouse or in the underground mezzanine.
       const a=s>0?-39.4:41.4
-      const z0=s*16.97
-      for(let j=0;j<23;j++)b.box(a+s*.517*j,y+1.14+j*.333,z0,.547,.348,1.854,0xadaea9)
+      const z0=s*16.97,landing=st.below?y+8.47:st.ground+.02,rise=landing-y-1.14
+      for(let j=0;j<23;j++)b.box(a+s*.517*j,y+1.14+j*rise/22,z0,.547,.348,1.854,0xadaea9)
       for(const k of [-1,1]){
-        b.beam([a,y+1.094,z0+k*.959],[a+s*11.664,st.ground+.02,z0+k*.959],.62,steel,.139)
-        b.beam([a,y+2.144,z0+k*.959],[a+s*11.664,st.ground+1.08,z0+k*.959],.114,stripe)
-        for(let j=0;j<6;j++)b.box(a+s*j*2.249,y+1.57+j*1.446,z0+k*.959,.134,1.196,.106,steel)
+        b.beam([a,y+1.094,z0+k*.959],[a+s*11.664,landing,z0+k*.959],.62,steel,.139)
+        b.beam([a,y+2.144,z0+k*.959],[a+s*11.664,landing+1.06,z0+k*.959],.114,stripe)
+        for(let j=0;j<6;j++)b.box(a+s*j*2.264,y+1.57+j*rise/5,z0+k*.959,.134,1.196,.106,steel)
       }
-      b.box(a+s*13.47,st.ground+.026,s*17.93,3.721,.42,4.74,metalCap)
+      b.box(a+s*13.47,landing+.006,s*17.93,3.721,.42,4.74,metalCap)
     }
   }
 }
 const metalCap=0xb1b5af
 export function bufferStops(b:Batch,st:Station){
+  if(st.openEnd)return
   const edges=bankEdges(st)
   if(!edges.length)return
   const port=edges[0].port(st)
@@ -469,11 +510,12 @@ export function bufferStops(b:Batch,st:Station){
   const y=st.y
   const h=Math.max(1.12,st.y-st.ground+.22)
   const dts=st.code==='DTS'&&!st.below
-  const plan=germanStation(st)
+  const plan=ordinaryStation(st)
   const extended=!plan&&(platformLength(st)>=97||st.code==='DAK'&&!!st.main.wing||munichTerminal(st))&&!dts
-  const face=dts?bufferFace:plan?Math.max(plan.length/2+1.33,plan.cars*carLength/2+2.44):extended?longBufferFace:47.28
+  // The inclined shoe reaches 2.20 m in front of the buffer beam.
+  const face=dts?bufferFace:plan?Math.max(plan.length/2+2.44,plan.cars*carLength/2+2.44):extended?longBufferFace:47.28
   const extra=face-47.28,len=49.1+extra
-  const gallery=st.code==='BFN'&&st.main.lower
+  const gallery=st.deck||st.code==='BFN'&&st.main.lower
   if(!gallery){
     b.box(out*len*.5,y-.31-h*.5,0,len,h,wide?27.86:9.56,0x978e7b)
     b.box(out*len*.5,y-.44,0,len,.21,wide?27.4:9.26,0x645f5d)
@@ -525,27 +567,36 @@ export function bufferStops(b:Batch,st:Station){
     b.box(out*51.586,y+2.103,z,.181,.044,.176,j<4?0x69fda6:0xff4c30,-.79)
   }
 }
-// A glazed footbridge ties two parallel banks. The second bank can be
-// shorter and narrower (Cologne, Brussels) with just two passenger islands.
+// A glazed footbridge ties parallel banks. Position the lifts on the
+// shortest participating platform, including two-track outer bays.
 function interchangeX(st:Station){
-  return Math.max(-41.18,2.88-Math.min(platformLength(st),platformLength(st.lower!))*.5)
+  return Math.max(-41.18,2.88-Math.min(...st.groups.filter(g=>g===st||g.annex).map(platformLength))*.5)
 }
-function interchange(st:Station,b:Batch,gl:Batch,bank:Station){
-  const supports=[...new Set(islands(st)),...new Set(islands(bank).map(z=>z+bank.annex))]
+function interchange(st:Station,b:Batch,gl:Batch,p:Props){
+  const supports=st.groups.filter(g=>g===st||g.annex).flatMap(q=>[...new Set(islands(q))].map(z=>z+q.annex))
   const lo=Math.min(...supports)-2.257,hi=Math.max(...supports)+2.257
   const h=st.y+8.186,x=interchangeX(st),mid=(lo+hi)*.5,span=hi-lo
   const frame=st.country==='NL'?0xd9d6c7:0x798c97
   b.box(x,h,mid,4.411,.558,span,0x75858b)
-  b.box(x,h+3.683,mid,5.62,.314,span+.91,frame)
+  for(const k of [-1,1])b.box(x+k*1.788,h+3.683,mid,2.044,.314,span+.91,frame)
+  gl.slab(x,h+3.779,mid,1.551,span+.91,0x84b4bf)
+  const step=Math.ceil(span/7.51)
   for(const k of [-1,1]){
     const u=x+k*2.067
     gl.box(u,h+1.939,mid,.095,3.277,span,0x85b6c2)
-    for(let j=-10;j<=10;j++){
-      const v=mid+span*j/20
+    gl.box(x,h+1.932,mid+k*span*.5,4.169,3.277,.116,0x85b6c2)
+    for(let j=-step;j<=step;j++){
+      const v=mid+span*j/(2*step)
       b.box(u,h+1.85,v,.157,3.63,.158,frame)
+      if(k>0)b.box(x,h+3.789,v,1.62,.118,.128,frame)
       if(j%2===0)b.box(x,h+3.36,v,3.96,.117,.201,0xfff5d8,-.84)
     }
     for(const y of [.43,1.356,3.276])b.box(u,h+y,mid,.127,.108,span,frame)
+    b.box(x+2.719*k,h+3.622,mid,.197,.119,span+.916,st.country==='NL'?0xe2b52a:0x224767)
+  }
+  for(let j=-step;j<=step;j++){
+    const v=mid+j*span/(2*step+1)
+    p.person(x+1.288*Math.sin(29.492*j),h+.29,v,j%2?0:Math.PI)
   }
   for(const z of supports){
     b.box(x,st.y+4.52,z,2.742,7.027,1.925,frame)
@@ -558,17 +609,22 @@ function interchange(st:Station,b:Batch,gl:Batch,bank:Station){
 export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network){
   if(st.passOnly)return stammstrecke(st,b,glass,p)
   const big=st.lanes.length===4
-  const plan=germanStation(st)
+  const plan=ordinaryStation(st)
   const wide=st.rank>=2
   const metro=st.code==='ASD'
   const panel=stationPanel(st)
   bufferStops(b,st)
   const places=islands(st)
   const screens=new PlatformBoards(st,places,b,p)
+  p.departures=screens.hall
   places.forEach((z,id)=>{
     if(places.indexOf(z)===id)platform(b,glass,p,st,z,id,panel,screens.hall,net)
   })
+  if(st.deck)raisedDeck(st,b,glass,p)
+  if(st.deck===3||st.centreIsland||st.code==='DTCP'&&st.deck)return
+  if(st.code==='ASB'&&st.raisedConcourse)return bijlmer(st,b,glass,p)
   if(st.munichWest)return stammstrecke(st,b,glass,p)
+  if(st.crossingDeck)return duivendrecht(st,b,glass,p)
   if(st.code==='DDH')return dresden(st,b,glass,p,screens.hall)
   if(st.code==='BFN'&&st.main.lower){
     antwerpDeck(st,b,glass,p)
@@ -576,13 +632,13 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network)
   }
   if(st.below){
     if(st.code==='DBHBF')berlinTief(st,b,glass,p)
-    else concourse(b,p,st,panel.texture)
+    else concourse(b,glass,p,st,panel.texture)
     return
   }
-  if(st.lower?.annex&&!st.tunnel&&st.code!=='UT'&&st.code!=='RTD')interchange(st,b,glass,st.lower)
+  if(!st.deck&&!st.lower?.deck&&st===st.main&&urbanRoof(st)!=='bridge'&&st.code!=='ZL'&&st.code!=='DFW'&&(hubWalk(st)||st.lower?.annex&&!st.tunnel&&!subwayStairs(st)&&!['UT','RTD','DNN'].includes(st.code)))interchange(st,b,glass,p)
   const modern=['RTD','GVC','UT','SHL','AH','LEDN','EHV','ALM','LLS','ASDZ','ZL'].includes(st.code)
   const y=st.ground+.01
-  const muid=st.code==='ASDM'&&!!st.main.wing
+  const muid=st.raisedConcourse
   if(st.code==='ASS'&&st.main.lower)return sloterdijk(st,b,glass,p)
   if(muid)muiderpoort(st,b,glass,p)
   else if(st.annex){
@@ -595,7 +651,7 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network)
     }
     amsterdam(st,b,glass,p,screens.hall)
   }else if(st.tunnel){
-    concourse(b,p,st,panel.texture)
+    concourse(b,glass,p,st,panel.texture)
     brussels(st,b,glass,p)
   }else if(st.streetStop){
     for(const s of [-1,1]){
@@ -607,17 +663,23 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network)
     munich(st,b,glass,p,screens.hall)
   }else if(st.code==='DAK'&&st.wing){
     kiel(st,b,glass,p,screens.hall)
+  }else if(mountainStop(st)){
+    mountainStation(st,b,p)
+  }else if(cityStation(st,b,glass,p)){
+    // Facade and complete roof are shared by every non-tunnel bank.
   }else if(hubs[st.code]){
     hubs[st.code](st,b,glass,p)
+  }else if(plan&&st.country!=='DE'){
+    lowlandStop(st,b,plan,p,panel.texture)
   }else{
-    if(!st.special&&!gatewayHall(st,b,glass,p)&&!railwayHall(st,b,glass,p,screens.hall)&&!specialHall(st,b,glass,p)&&!northHall(st,b,p)&&!brussels(st,b,glass,p)&&!southernHall(st,b,glass,p))localHall(b,y,big,modern)
+    if(!st.special&&st.code!=='DBYOR'&&!gatewayHall(st,b,glass,p)&&!railwayHall(st,b,glass,p,screens.hall)&&!specialHall(st,b,glass,p)&&!northHall(st,b,p)&&!brussels(st,b,glass,p)&&!southernHall(st,b,glass,p))localHall(b,y,big,modern)
     if(['HLM','GN','AMF'].includes(st.code))vault(b,glass,st.y,-37,34,-6.048,11.204,modern)
   }
   if(nuremberg(st)){
     if(!st.annex)nurembergBase(st,b)
     prints(p).install(p)
   }
-  if(big&&!plan&&!st.streetStop&&!st.tunnel&&!st.annex&&!st.forecourt&&!germanSheds.has(st.code)&&!monumental(st)&&!metro&&!muid&&st.code!=='UT'&&st.code!=='GVC'&&st.code!=='AMF'){
+  if(big&&!fullCover(st)&&urbanRoof(st)!=='bridge'&&!st.deck&&!st.lower?.deck&&!plan&&!st.streetStop&&!st.tunnel&&!st.annex&&!st.forecourt&&!germanSheds.has(st.code)&&!monumental(st)&&!metro&&!muid&&st.code!=='UT'&&st.code!=='GVC'&&st.code!=='AMF'){
     // Public footbridge and the yellow stair treads.
     const h=st.y+8.28
     const x=-30.54
@@ -661,7 +723,8 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network)
         b.beam([x,base+6.875,j*w],[x,base+8.903,j*(w-1.974)],.159,0x627574)
       }
       b.box(x,base+9.127,0,.284,.293,2*w+.481,0x465d61)
-      for(const z of st.lanes)b.box(x,base+7.75,z,.074,2.632,.109,0x3a4345)
+      for(const lane of st.lanes)b.box(x,base+7.75,st.railOffset(lane),.074,2.632,.109,0x3a4345)
+      if(st.fastPair)for(const k of [-1,1])b.box(x,base+7.75,k*2.46,.074,2.632,.109,0x3a4345)
     }
     if(munichTerminal(st))return
     if(st.code==='DTS'){
@@ -669,11 +732,20 @@ export function buildStation(st:Station,b:Batch,glass:Batch,p:Props,net:Network)
       return
     }
     if(plan){
+      const station=urbanProfile(st)
+      if(station){
+        const x=station[4]-station[2]/2-4.337,z=st.lanes.length===4?-27.31:-16.587
+        const pos=st.local(x,z)
+        if(Math.abs(x)<46&&!fouls(net,pos.x,st.ground,pos.z,4.33,4.16,-.43))bikeParking(b,p,x,st.ground+.216,z,0,8,true)
+        prints(p).install(p)
+        return
+      }
       const {hallX:x,hallZ:z,hallWidth:w,compact,length}=plan
       const count=compact?4:plan.crowd>=120?11:7
       const side=x>0?1:-1,extent=count*.384+.327
       const centre=x+side*(w*.5+extent+2.146)
-      if(Math.abs(centre)+extent<length/2-1&&!plan.bridge){
+      const spot=st.local(centre,z)
+      if(Math.abs(centre)+extent<length/2-1&&!plan.bridge&&!fouls(net,spot.x,st.ground,spot.z,Math.hypot(extent+.15,2.51),4.16,-.33)){
         b.box(centre,st.ground+.007,z,2*extent+.236,.249,4.986,0xb3ae9d)
         bikeParking(b,p,centre,st.ground+.161,z,0,count,!compact&&plan.crowd>=79)
         if(count>4){

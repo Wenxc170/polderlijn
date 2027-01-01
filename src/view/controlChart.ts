@@ -54,7 +54,7 @@ export function banks(st:Station):Bank[]{
     const berlin=st.code==='DBHBF'
     const tracks=deckRoads(floor,berlin?local:undefined)
     const links=edges.filter(e=>{
-      if(sharedYard(st))return e.floor(st).below===floor.below
+      if(sharedYard(st))return e.floor(st).tunnel===floor.tunnel
       if(e.floor(st)!==floor)return false
       if(!local)return true
       return (floor.below?['DBWED']:['DBBEV','DBFRI']).includes(e.other(st).code)
@@ -72,12 +72,21 @@ export function banks(st:Station):Bank[]{
   if(st.code==='ASDM')return [
     bank(st.wing!,'+1   东侧','Weesp 方向'),
     bank(st,'+1   西侧','Amsterdam Amstel 方向')]
+  if(st.code==='DVD')return [
+    bank(st,'+1   高架层','Amsterdam Amstel ↔ Bijlmer ArenA'),
+    bank(st.lower!,'±0   地面层','Amsterdam RAI ↔ Diemen Zuid')]
   if(st.code==='DAK')return [
     bank(st.wing!,'东侧站场','Neumünster · Lübeck 方向'),
     bank(st,'西侧站场','Hassee 方向 · 分段停车')]
   if(st.code==='DHHB')return [
     bank(st,'长途及区域','北海 · 波罗的海 · 南向干线'),
     bank(st.lower!,'S-Bahn','市郊铁路专用')]
+  if(st.code==='DEDDP')return [
+    bank(st,'+1   高架站台','S2 · S4    多特蒙德西侧换乘'),
+    bank(st.lower!,'−1   地下站台','S1    主站 ↔ Dorstfeld Süd')]
+  if(st.code==='DLL')return [
+    bank(st,'地面尽端站场','东西站厅 · 长途与区域'),
+    bank(st.lower!,'−1   City-Tunnel','市郊铁路贯通')]
   if(st.code==='DMMDN')return [
     bank(st.lower!,'Stammstrecke','主干线 · 经 Hackerbrücke'),
     bank(st,'南线','S7 · BRB · 经 Heimeranplatz')]
@@ -90,6 +99,9 @@ export function banks(st:Station):Bank[]{
   if(st.code==='DTS'||st.code==='DFF'||st.code==='DMH')return [
     bank(st,'±0   地面站场',st.code==='DMH'?'Starnberg · 主厅 · Holzkirchen':'三组尽端股道 · 共用横厅'),
     bank(st.lower!,'−1   S-Bahn','市郊隧道 · 贯通')]
+  const title=(g:Station)=>g.tunnel?'−1   地下站场':g.deck||g.onArches?'+1   高架站场':'±0   地面站场'
+  if(sharedYard(st))return [bank(st,title(st),'同层分组 · 共用站厅')]
+  if(st.code!=='DBHBF')return st.groups.filter(g=>!g.passOnly).map(g=>bank(g,title(g),st.name))
   return [bank(st,'+2   Stadtbahn','东西向 · 长途与区域'),
     bank(st,'+2   S-Bahn','东西向 · 市郊专线',true),
     bank(st.lower!,'−2   Tief','南北向 · 长途与区域'),
@@ -97,7 +109,7 @@ export function banks(st:Station):Bank[]{
 }
 function approachName(st:Station,e:Link,links:Link[]){
   const f=e.floor(st)
-  if(!sharedYard(st)||f.below){
+  if(!sharedYard(st)||f.below&&!f.annex){
     if(!links.some(q=>q!==e&&q.other(st)===e.other(st)))return ''
     return ' · '+(e.floor(e.other(st)).annex?'侧线':'正线')
   }
@@ -143,7 +155,7 @@ function drawBank(p:Plan,bank:Bank,route:(Link|undefined)[]){
   // the hall, and highlight the actual path to it when a train is selected.
   const centres=new Map<Station,number>()
   if(layered&&sharedYard(st))for(const group of st.groups){
-    if(group.below)continue
+    if(group.below&&!group.annex)continue
     const indices=boardRoads(group).map(k=>tracks.indexOf(k)).filter(i=>i>=0)
     if(indices.length)centres.set(group,indices.reduce((a,b)=>a+b,0)/indices.length)
   }

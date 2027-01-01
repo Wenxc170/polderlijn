@@ -1,6 +1,7 @@
 import type {Station} from '../core/network.ts'
 import {copingInset,edgeRun,type GermanStation,type PlatformSection} from '../core/stationDesign.ts'
-import {boardLocation,hallPosition,namePanels,platformLength,platformSection} from '../core/fixtures.ts'
+import {boardLocation,hallPosition,namePanels,platformLength,platformSection,sidePlatform} from '../core/fixtures.ts'
+import {frontage} from './streetPlan.ts'
 import type {Props} from './props.ts'
 import {Batch} from './kit.ts'
 import {prints} from './stationGraphics.ts'
@@ -72,6 +73,7 @@ export function germanHall(st:Station,b:Batch,d:GermanStation,p?:Props,badge?:Ba
   const base=st.ground+.129,lot=Math.min(length-2*Math.abs(x)-1,w+(compact?8.12:14.79))
   b.box(x,base-.183,-(apron+halfWidth)/2,lot,.366,apron-halfWidth+.117,compact?0xbfb8a5:0xb7ad9c)
   b.box(0,base-.217,-halfWidth-1.416,length,.395,3.051,0xacaba0)
+  if(!d.paired)b.box(0,base-.217,halfWidth+1.57,length,.395,3.23,0xacaba0)
   const path=x>0?1:-1,wing=x+path*(w*.5+1.021)
   if(p){
     // Accessible route around the side of the hall, between the door,
@@ -350,8 +352,8 @@ export function localSteps(b:Batch,st:Station,d:GermanStation,z:number,surface:n
     b.beam([u,surface+1.053,edge],[u,surface-h+1.067,edge+side*3.117],.091,iron)
     for(let j=0;j<=3;j++)b.box(u,surface+.452-j*h/3,edge+side*(.018+j*1.019),.081,1.244,.081,steel)
   }
-  if(z>0){
-    const reach=(st.lanes.length===4?23.388:14.414)-d.halfWidth
+  if(z>0&&st.country==='DE'){
+    const reach=frontage(st).front-5.918-d.halfWidth
     b.box(x,st.ground-.084,edge+side*reach*.5,3.638,.381,reach+.025,0xb5b0a4)
   }
 }
@@ -368,6 +370,7 @@ function windscreen(st:Station,b:Batch,gl:Batch,p:Props,d:GermanStation,z:number
   const spans=windbreaks(d,z,half),k=Math.sign(z),back=z+k*(w*.5-.34)
   const top=surface+h,warm=house(st,d),timber=warm.halfTimber
   const trim=timber?wood:warm.brick?0x2d5755:tint
+  const timetable=st.country==='DE'?'departures':'timetable'
   const radius=w*.5-.177
   b.box(0,top,z,half*2,.133,radius*2,0xbac4bf)
   if(timber||d.slope===2){
@@ -378,6 +381,7 @@ function windscreen(st:Station,b:Batch,gl:Batch,p:Props,d:GermanStation,z:number
   }
   b.box(0,top-.091,z-k*radius,half*2+.07,.209,.147,trim)
   b.box(0,top-.146,z-k*.744,half*2-.51,.122,.178,0xffefc3,-.871)
+  p.bulb(0,top-.219,z-k*.744,4.8)
   for(let i=0;i<spans.length;i++){
     const [a,c]=spans[i],n=Math.max(1,Math.round((c-a)/1.788)),l=(c-a)/n
     const ready=timber?wood:steel
@@ -403,11 +407,11 @@ function windscreen(st:Station,b:Batch,gl:Batch,p:Props,d:GermanStation,z:number
       seat(b,bench,surface,back-k*.456,k,len,timber||d.country||warm.brick)
       if(available>3.59){
         const x=k>0?a+.947:c-.947
-        cabinet(b,p,'departures',x,surface+1.704,back-k*.133,1.511,1.071,k>0)
+        cabinet(b,p,timetable,x,surface+1.704,back-k*.133,1.511,1.071,k>0)
       }else if(d.crowd>24&&available>1.37){
-        cabinet(b,p,'departures',mid,surface+1.899,back-k*.133,1.24,.853,k>0)
+        cabinet(b,p,timetable,mid,surface+1.899,back-k*.133,1.24,.853,k>0)
       }
-    }else if(c-a>1.413&&(d.suburban||d.crowd>15)){
+    }else if(st.country==='DE'&&c-a>1.413&&(d.suburban||d.crowd>15)){
       cabinet(b,p,d.suburban?'map':warm.poster,mid,surface+1.675,back-k*.131,1.057,d.suburban?.889:1.481,k>0)
     }
   }
@@ -415,27 +419,28 @@ function windscreen(st:Station,b:Batch,gl:Batch,p:Props,d:GermanStation,z:number
 
 // The access stair opens towards -x on positive-z islands. The sign bridge
 // carries the roof instead of putting a centre column at the top step.
-export function stairPortal(b:Batch,p:Props,z:number,surface:number,height:number,tunnel=false,compact=false){
+export function stairPortal(b:Batch,p:Props,z:number,surface:number,height:number,tunnel=false,compact=false,st?:Station){
   const k=Math.sign(z),x=-k*2.738
   b.at(x,surface,z,k*pi*.5,()=>{
     for(const side of [-1,1])b.box(.785*side,height*.5,0,.106,height,.127,steel)
     b.box(0,height-.118,0,1.742,.129,.136,iron)
-    guide(b,p,tunnel?'tunnel':compact?'exit':'directions',0,2.693,.093,1.764,tunnel?.532:compact?.453:.733)
+    const local=st&&st.country!=='DE'?(st.bilingual?'both':st.language==='fr'?'sortie':st.language==='nl'?'uitgang':undefined):undefined
+    guide(b,p,local??(tunnel?'tunnel':compact?'exit':'directions'),0,2.693,.093,1.764,local?.505:tunnel?.532:compact?.453:.733)
     b.box(0,3.123,.113,1.945,.086,.239,iron)
   })
 }
 
 export function localShelter(b:Batch,gl:Batch,p:Props,st:Station,d:GermanStation,z:number,w:number,surface:number,inside:boolean){
   const sign=boardLocation(st),panels=namePanels(st,z),sub=d.suburban,side=Math.sign(z)
-  const outer=st.lanes.length===2||Math.abs(z)>10,low=d.compact&&outer
-  const len=Math.min(d.canopy,(sign.x-1.16)*2),half=len*.5
-  const tint=sub?0x1d6c5a:d.country?0x4c6266:0x334b62
+  const outer=sidePlatform(st,z),low=d.compact&&outer
+  const len=Math.max(st.deck?12.39:0,Math.min(d.canopy,(sign.x-1.16)*2)),half=len*.5
+  const tint=st.country==='NL'?0x144881:st.country==='LU'?0x902843:st.country==='BE'?0x1d546a:sub?0x1d6c5a:d.country?0x4c6266:0x334b62
   const top=surface+4.041,reach=Math.min(w*.5-.133,2.088)
-  if(low){
+  if(low&&!st.deck){
     const h=half>hallPosition(st)-2.025?3.856:3.131
     windscreen(st,b,gl,p,d,z,w,half,surface,h,tint)
   }else{
-    if(inside)stairPortal(b,p,z,surface,4.058,false,d.compact)
+    if(inside)stairPortal(b,p,z,surface,4.058,false,d.compact,st)
     const slope=d.country?.214:.348
     for(const k of [-1,1]){
       const edge=z+k*reach
@@ -443,9 +448,11 @@ export function localShelter(b:Batch,gl:Batch,p:Props,st:Station,d:GermanStation
       b.box(0,top+.149,z+k*reach*.386,len,.201,reach*.881,0xa7b7b3)
       gl.face([-half,top,z],[half,top,z],[half,top+slope,edge],[-half,top+slope,edge],0x8cbabb)
       b.box(0,top-.04,z+k*reach*.506,len-.476,.109,.187,0xf7efd1,-.831)
+      for(let u=-half+3;u<half;u+=8.2)p.bulb(u,top-.11,z+k*reach*.506,4.21)
     }
-    const posts=[2.992]
-    for(let a=9.653;a<half-.349;a+=6.641){
+    const posts=[st.deck?Math.min(half-.173,5.672):2.992]
+    // The repeater moves outboard on a raised platform, past the lift.
+    for(let a=Math.max(9.653,hallPosition(st)+2.071);a<half-.349;a+=6.641){
       const n=panels.points.at(-1)!
       // Never plant a canopy column through a station name or its posts.
       if(Math.abs(a-n)<panels.width*.5+.25)continue
@@ -455,7 +462,7 @@ export function localShelter(b:Batch,gl:Batch,p:Props,st:Station,d:GermanStation
       const portal=inside&&k===-side&&a===posts[0]
       const gate=entranceX(d,z)
       let x=portal?k*2.738:a*k
-      if(outer&&Math.abs(x-gate)<1.775){
+      if(!st.deck&&outer&&Math.abs(x-gate)<1.775){
         // On a short platform the screen is only 5.17 m from the centre.
         // If the outer end of the landing meets it, use the other end.
         const side=x<gate?-1:1,first=gate+side*1.793
@@ -485,6 +492,7 @@ export function localShelter(b:Batch,gl:Batch,p:Props,st:Station,d:GermanStation
     b.cylinder(x,surface+2.206,z,.071,4.422,steel,.06)
     b.box(x,surface+4.433,z,1.699,.157,.478,tint)
     b.box(x,surface+4.326,z,1.527,.089,.297,0xfff1cc,-1.25)
+    p.bulb(x,surface+4.278,z)
   }
   if(outer&&!low&&d.length>=40){
     const gate=entranceX(d,z),x=Math.abs(gate)>2.847?0:gate?-Math.sign(gate)*1.253:side*2.688

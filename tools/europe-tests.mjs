@@ -7,7 +7,8 @@ import {Simulation,Train} from '../src/core/sim.ts'
 import {almanac} from '../src/core/almanac.ts'
 import {working} from '../src/core/working.ts'
 import {TrainClock} from '../src/core/clockwork.ts'
-import {layout,deckRoads,reachable,entryFloor,publicTrack} from '../src/core/platforms.ts'
+import {layout,deckRoads,boardRoads,reachable,entryFloor,publicTrack} from '../src/core/platforms.ts'
+import {hubWings,hubScale} from '../src/core/hubScale.ts'
 import {BroadcastPlanner,approaching} from '../src/core/broadcasts.ts'
 import {doorPhase} from '../src/world/boarding.ts'
 import {classes,orders,closed,LimitMap} from '../src/view/limitMap.ts'
@@ -24,10 +25,13 @@ const net=new Network(),s=net.byCode,book=almanac(net),all=book.entries
 const byId=new Map(all.map(e=>[e.id,e]))
 const line=e=>working(net,[],e).line
 const sheet=id=>byId.get(id)
-let tests=0
+let tests=0,index=0
+const selected=process.env.EU_TESTS?.split(',').map(Number)
 function test(title,fn){
+  index++
+  if(selected&&!selected.includes(index))return
   try{fn()}catch(err){console.error('FAILED',title);throw err}
-  console.log('ok EU',++tests,title)
+  tests++;console.log('ok EU',index,title)
 }
 function quiet(entries){
   // Restrict only the test's traffic source. Keep the full physical network
@@ -45,7 +49,7 @@ function vicinity(codes,km=39){
 test('station census, distinct layouts and active service identifiers',()=>{
   const counts={}
   for(const st of net.stations)counts[st.country]=(counts[st.country]||0)+1
-  assert.deepEqual(counts,{NL:398,BE:555,LU:66,DE:6456,FR:3,AT:11,CH:16})
+  assert.deepEqual(counts,{NL:398,BE:555,LU:66,DE:6160,FR:3,AT:11,CH:16})
   assert.equal(byId.size,all.length)
   assert.equal(all.length,52136)
   assert.equal(secondsPerTick*KM,1000)
@@ -56,6 +60,40 @@ test('station census, distinct layouts and active service identifiers',()=>{
   assert(s.RTD.groups.length>=2&&s.UT.groups.length>=2)
   assert.equal(s.BFBCL.groups.reduce((n,g)=>n+g.lanes.length,0),6)
   assert(s.DBHBF.lower?.below)
+  for(const [n,codes] of [[6,'DKK LEDN SHL HT'],[8,'GVC AH ZL LUX BFGSP BFCV DRM DHB'],
+    [10,'DLL'],[12,'DHHB DKD DHH DEE DEDO DEDG DRK DNN BFBMZ BFBN']]){
+    for(const key of codes.split(' ')){
+      const st=s[key]
+      assert.equal(hubScale(st,layout(st).roads.length).physical,n,key)
+    }
+  }
+  assert(s.DHHB.lower.below&&s.DLL.lower.below)
+  assert.equal(s.DLL.lower.lanes.length,2)
+  assert.deepEqual(boardRoads(s.DLL.lower),['1','2'])
+  assert(s.DEDDP.deck&&s.DEDDP.lower.below)
+  assert(s.DTCP.deck&&s.DTCP.y-s.DTCP.ground>5)
+  assert.equal(layout(s.XCHBS).tracks.length,22)
+  assert(!layout(s.XCHBS).tracks.includes('17'))
+  assert.deepEqual(layout(s.XATSG).tracks,'123456789'.split(''))
+  assert(s.DHHB.wing.annex&&s.DLL.wing.annex)
+  assert.deepEqual(deckRoads(s.DVD),['5','8'])
+  assert.deepEqual(deckRoads(s.DVD.lower),['1','4'])
+  const visits=new Map()
+  for(const e of all)if(!e.weekend)e.calls.forEach(({st},i)=>{
+    if(!hubWings.has(st.code))return
+    const floor=entryFloor(st,e,i)
+    visits.set(floor,(visits.get(floor)||0)+1)
+  })
+  for(const code of hubWings){
+    const st=s[code]
+    assert(st.groups.length>1,code)
+    for(const q of st.groups){
+      assert((visits.get(q)||0)>=40,code+q.bankSuffix+' has no regular traffic')
+      if(q.annex)assert.equal(q.y,st.y,code)
+    }
+    assert.deepEqual(st.groups.flatMap(boardRoads).sort(),layout(st).regular.slice().sort(),code)
+    assert.deepEqual(banks(st).flatMap(b=>b.tracks).sort(),layout(st).roads.slice().sort(),code)
+  }
 })
 
 test('every journey, including repeated stops, has the advertised call mask and no concealed reversal',()=>{
@@ -98,7 +136,7 @@ test('every journey, including repeated stops, has the advertised call mask and 
 })
 
 test('through roads and public platform numbers match the actual decks',()=>{
-  for(const st of [s.DBHBF,s.BFN]){
+  for(const st of [s.DBHBF,s.BFN,s.DVD,s.DEDDP]){
     const inventory=st.groups.flatMap(f=>deckRoads(f))
     assert.deepEqual(inventory.slice().sort(),layout(st).roads.slice().sort())
     const counts=new Map(st.groups.map(g=>[g,0]))
@@ -113,28 +151,25 @@ test('through roads and public platform numbers match the actual decks',()=>{
       if(st===s.BFN&&i>0&&i+1<l.nodes.length)assert.equal(f,st.lower,e.group)
       if(e.lineName==='S15'&&st===s.DBHBF)assert.equal(road,'22')
     }
+    if(st===s.DEDDP)assert.deepEqual([...counts.values()],[251,144])
     if(st===s.BFN)assert.deepEqual([...counts.values()],[269,259,325])
     if(st===s.DBHBF)assert.deepEqual([...counts.values()],[1107,864])
   }
 })
 
-test('tram stops survive the compact pack without becoming railway calls or scheduled runs',()=>{
+test('pure tram stops are absent, mixed stations keep rail service and pass-only points are operational',()=>{
   const sites=net.stations.filter(st=>st.tramLines)
-  assert.deepEqual([sites.length,sites.filter(s=>s.tram).length,sites.filter(s=>s.streetStop).length],[429,296,248])
-  assert.equal(net.links.length-net.routes.length,272)
-  assert(!net.services.some(l=>l.links.some(q=>q.scenic)))
-  assert(all.every((e,i)=>e.id===i&&!e.calls.some(c=>c.st.tram)))
+  assert.equal(sites.length,133)
+  assert.equal(net.links.length,net.routes.length)
+  assert(all.every((e,i)=>e.id===i&&e.calls.every(c=>c.st&&!c.st.junction)))
   const seen=new Set()
   for(const runs of book.groups.values()){
     const e=runs[0],l=line(e)
-    assert(!l.links.some(q=>q.main.scenic),e.op)
-    for(const st of l.nodes)if(st.tram)seen.add(st)
+    for(const st of l.nodes)if(st.junction&&!st.code.startsWith('QJ'))seen.add(st)
   }
   assert.equal(seen.size,48)
-  for(const st of sites){
-    assert.equal(book.at(st).length===0,st.tram,st.name)
-    assert.equal(st.approaches.length===0,st.streetStop,st.name)
-  }
+  assert(net.stations.every(st=>!st.junction&&!st.tram))
+  assert(sites.every(st=>book.at(st).length&&st.approaches.length))
   assert.equal(all.filter(e=>e.op==='DB Regio · FEX').length,165)
   assert.equal(all.filter(e=>e.op==='City-Bahn Chemnitz · RB92').length,32)
   assert(!all.some(e=>/^(AVG · |KVV · |RegioTram Kassel · RT|City-Bahn Chemnitz · C\d)/.test(e.op)))
@@ -143,7 +178,7 @@ test('tram stops survive the compact pack without becoming railway calls or sche
 test('no DB through paths use the adjacent Karlsruhe street platforms',()=>{
   const separated='DZRY0 DZ1HW2 DZ251F DZCKZM DZDK9E DZBP1S DZ95IN DZ64EI'.split(' ')
   const platforms=new Set(separated.map(k=>s[k]))
-  for(const k of separated)assert(s[k]?.tram,k)
+  for(const k of separated)assert(!s[k],k)
   const cache=new Map()
   for(const e of all){
     if(!cache.has(e.group))cache.set(e.group,line(e))
@@ -252,7 +287,10 @@ test('scheduled train speed envelopes in both directions at normal ticks and acc
         assert(t.kmh<=t.maxSpeed+1,e.number+' '+t.link.code+' running '+t.kmh+' on '+t.maxSpeed)
         top=Math.max(top,t.kmh)
       }
-      if(t.finished){finished=true;break}
+      if(t.calling&&t.from===t.to&&t.index===t.clock.calls.at(-1).index){
+        assert(e.after.length?t.line.onward&&!t.finished:t.finished,e.number+' wrong end of diagram')
+        finished=true;break
+      }
     }
     assert(finished&&calls===e.calls.length,'incomplete '+e.number+' '+calls)
     assert.equal(top,peak,'peak '+e.number)
@@ -290,7 +328,10 @@ test('the exhibition clock follows published arrivals and departures across spee
         assert(slip>=-.001&&slip<3.8,e.number+' departure at '+call.st.code+' '+slip)
         assert.equal(Math.floor(time/60),e.reference[k+1])
       }
-      if(t.finished){done=true;break}
+      if(t.calling&&k===e.calls.length-1){
+        assert(e.after.length?t.line.onward&&!t.finished:t.finished,e.number+' wrong end of diagram')
+        done=true;break
+      }
     }
     assert(done&&seen.size===e.calls.length&&departed.size===seen.size-1)
     if(id===1210)assert.deepEqual(e.reference,[9328,550,567,598,633,666])
@@ -411,8 +452,29 @@ test('München Hbf keeps both approaches open in the morning peak',()=>{
 })
 test('Frankfurt Südbahnhof protects the far-end switches and Niederrad clears both directions',()=>{
   const arrival=net.physical.find(e=>e.code==='DFFS–DFSP')
-  const exit=net.physical.find(e=>e.code==='DFFS–DFSTL'&&e.floorA.tunnel)
-  assert(exit.extent(248)>10&&arrival.turnoutEnd(s.DFFS)>=248)
+  const exits=net.physical.filter(e=>e.code==='DFFS–DFSTL')
+  // Frankfurt Süd's second bank is an adjacent surface approach. Protect
+  // the actual fan near Stresemannallee, independently of deck height.
+  assert.equal(exits.length,2)
+  assert(exits.every(e=>!e.floorA.tunnel))
+  assert(exits.some(e=>e.extent(248)>10)&&arrival.turnoutEnd(s.DFFS)>=248)
+  // The new Frankfurt fan separates earlier on both Stresemannallee
+  // tracks. Measure the last conflict at 1 m intervals, independently of
+  // the coarse rail index, instead of assuming a fixed 248 m turnout.
+  for(const e of exits){
+    let far=0
+    for(const q of net.physical){
+      if(q.main===e.main||q.a!==s.DFFS&&q.b!==s.DFFS||q.port(s.DFFS)!==e.portA)continue
+      for(let x=125;x<e.length;x++){
+        const p=e.point(x)
+        for(let d=0;d<Math.min(685,q.length);d+=2){
+          const at=q.a===s.DFFS?d:q.length-d,r=q.point(at)
+          if(Math.abs(p.y-r.y)<6.6&&Math.hypot(p.x-r.x,p.z-r.z)<4.72+e.extent(x)+q.extent(at))far=x>far?x:far
+        }
+      }
+    }
+    assert(far>180&&e.turnoutEnd(s.DFFS)>=far,'unprotected switch at '+far)
+  }
   const sim=quiet(vicinity('DFF'))
   sim.seek(4)
   const watch=new Set([11122,11438,11483,40256].map(sheet))
@@ -430,13 +492,15 @@ test('layered topology keeps separate buffers, reachability and independent rout
   const sim=quiet([sheet(1210)])
   for(const [st,ns]of [[s.BFN,[6,4,4]],[s.DBHBF,[4,2,8,1]],[s.DTS,[16,2]],
     [s.DFF,[25,4]],[s.DMH,[32,2]],[s.DHHB,[8,4]],[s.DAK,[6,2]],[s.DMP,[5,4]],[s.DMMDN,[2,2]],
+    [s.DLL,[20,2]],[s.DEDDP,[4,2]],[s.DHH,[12]],[s.DKD,[16]],[s.DEDG,[12]],[s.DKK,[11]],[s.DVD,[2,2]],
+    [s.BFBMZ,[22]],[s.BFBN,[12]],[s.BFBCL,[6]],[s.LUX,[13]],[s.SHL,[6]],[s.HT,[5]],[s.GVC,[12]],
     [s.ASD,[11]],[s.ASS,[6,2,2]],[s.ASDM,[2,2]],[s.UT,[16]],[s.RTD,[13]]]){
     const parts=banks(st)
     assert.deepEqual(parts.map(b=>b.tracks.length),ns)
     assert.deepEqual(parts.flatMap(b=>b.tracks).sort(),layout(st).roads.slice().sort())
     const sides=parts.map(b=>new Set(b.links.map(e=>e.port(st))).size)
     assert.deepEqual(sides,st===s.BFN?[1,1,2]:st===s.DBHBF?[2,2,2,1]:st===s.DAK?[1,1]:
-      [s.DFF,s.DMH,s.DTS].includes(st)?[1,2]:parts.map(()=>2),st.code)
+      [s.DFF,s.DMH,s.DTS,s.DLL].includes(st)?[1,2]:st===s.GVC?[1]:parts.map(()=>2),st.code)
     if(st!==s.DBHBF){
       const actual=parts.flatMap(b=>b.links)
       const wanted=st.approaches.flatMap(e=>e.variants?[...e.variants.values()]:[e]).filter(e=>!e.floor(st).passOnly)
@@ -455,7 +519,11 @@ test('layered topology keeps separate buffers, reachability and independent rout
   for(const b of [upper,mid,deep])sim.setSwitch(s.BFN,b.links[0])
   assert.equal(sim.switches.size,3)
   assert.equal(sim.switchFor(s.BFN,mid.links[0]).link,mid.links[0])
-  assert.equal(sim.signal(deep.links[1],s.BFN),0)
+  // A second approach to the same destination can join another bank
+  // there. A direction lock must stop the opposite route, not its twin.
+  const blocked=deep.links.find(e=>e.main!==deep.links[0].main)
+  assert(blocked)
+  assert.equal(sim.signal(blocked,s.BFN),0)
   sim.setSwitch(s.BFN)
   assert.equal(sim.switches.size,0)
   const [city,,low,s15]=banks(s.DBHBF)
@@ -474,15 +542,18 @@ test('layered topology keeps separate buffers, reachability and independent rout
 test('startup obeys braking curves even immediately before a falling junction speed limit',()=>{
   const sim=quiet(vicinity('DZ1GOP',12))
   sim.seek(7)
-  let found=false
-  for(let i=0;i<120;i++){
+  let found=false,approach=false
+  // Observe both sides of the 160 → 50 restriction, including the
+  // approach from Passau under the revised traction profile.
+  for(let i=0;i<480;i++){
     sim.update(.25)
     for(const t of sim.running)if(t.clock&&t.departed){
-      if(t.from===s.QJ155&&t.target===s.DZ1GOP)found=true
+      if(t.from===s.DNPA&&t.target===s.QJ155)approach=true
+      if(t.from===s.QJ155&&t.target===s.DZ1GOP){found=true;assert(t.kmh<=51)}
       assert(t.kmh<=t.maxSpeed+1,t.number+' at '+t.link.code)
     }
   }
-  assert(found)
+  assert(approach&&found)
 })
 test('sleeping-car joins leave a usable route for early departures from rail hubs',()=>{
   for(const [hub,hour,mins,check] of [['DNN',4,115,[20962,38507,40065,48239]],['DKKO',4,90,[26320]],['DLH',22,113,[29559]]]){
@@ -587,6 +658,39 @@ test('Kiel reserves an inbound route on the single line through Hassee',()=>{
         assert(t.stalled<900,'seed '+seed+' stalled '+t.number+' at '+t.from.code)
     }
   }
+})
+test('Houten islands, passing tracks and the Sprinter door side',()=>{
+  const sim=quiet(vicinity('HTN',19))
+  sim.seek(8.69)
+  const stops=new Set(),fast=new Set()
+  for(const st of [s.HTN,s.HTNC]){
+    assert(st.deck)
+    assert.equal(st.lanes.length,2)
+    assert.equal(st.runningLanes.length,4)
+    assert.equal(layout(st).tracks.length,2)
+  }
+  for(let i=0;i<65*60;i++){
+    sim.update(1)
+    for(const t of sim.running){
+      if(t.hidden||!t.floor.centreIsland||t.pos>24)continue
+      const st=t.floor,k=t.number+'@'+st.code
+      if(t.calling){
+        assert.equal(Math.abs(t.platform),lane,k)
+        const side=doorPhase(t,sim)
+        if(side){
+          const dir=t.link.port(t.from)*(t.finished?-1:1)
+          assert(side*dir*st.railOffset(t.platform)<0,k+' doors must face the island')
+          stops.add(k)
+        }
+      }else if(!t.calls(t.index)&&t.line.fast){
+        assert.equal(Math.abs(t.platform),loop,k)
+        assert.equal(doorPhase(t,sim),0)
+        fast.add(k)
+      }
+    }
+  }
+  for(const name of ['HTN','HTNC'])for(const set of [stops,fast])
+    assert(Array.from(set).some(k=>k.endsWith('@'+name)),name)
 })
 book.entries=all
 console.log(tests,'European suites passed.')

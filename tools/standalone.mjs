@@ -26,7 +26,7 @@ try{
     await click('map')
     await page.waitForFunction(count=>document.querySelector('#info')?.textContent.includes(count+' 座车站'),expected)
   }
-  for(const [name,expected] of [['europe',7505],['nl',398]]){
+  for(const [name,expected] of [['europe',7209],['nl',398]]){
     await page.goto(url+(name==='europe'?'':'?region='+name))
     await loaded()
     assert.equal(await page.evaluate(()=>typeof window.polder),'undefined')

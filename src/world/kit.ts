@@ -40,7 +40,7 @@ modelMat.onBeforeCompile=shader=>{
     .replace('#include <color_fragment>',`#include <color_fragment>
       if(vLamp > -0.1 && vLamp < 0.1 && vUp>.48)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.96,1.),snowCover*smoothstep(.48,.92,vUp)*.91);`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(nightLight>.001||deck.y<-.1){
+      if(nightLight>.001||deck.y<-.1||deck.y<deck.x-3.){
         vec2 delta=vWp.xz-zone.xy;
         vec2 p=vec2(dot(delta,zone.zw),dot(delta,vec2(-zone.w,zone.z)));
         float l=abs(p.y)-deck.w;
@@ -51,7 +51,11 @@ modelMat.onBeforeCompile=shader=>{
         float st=(1.-smoothstep(.6,7.,abs(p.y-deck.z)))*(1.-smoothstep(94.,132.,abs(p.x)))*max(0.,1.-.12*abs(vWp.y-deck.x));
         float wall=(1.-smoothstep(2.,11.,abs(p.y+23.+deck.w)))*(1.-smoothstep(38.,64.,abs(p.x)))*(1.-smoothstep(9.,33.,vWp.y-deck.x));
         vec3 local=vec3(1.,.64,.29)*(spot*1.15+st*(.15+.41*pow(shaft,2.)))+vec3(1.,.63,.35)*wall*.54;
-        totalEmissiveRadiance+=diffuseColor.rgb*local*max(nightLight,step(vWp.y,-.1));
+        // A gallery in Munich is below the square but above sea level.
+        // Only the station spotlights extend this far below local grade.
+        float gallery=step(deck.y+3.,deck.x)*step(vWp.y,deck.x-.53);
+        float lit=max(nightLight,step(vWp.y,-.1));
+        totalEmissiveRadiance+=diffuseColor.rgb*(local*lit+vec3(1.,.83,.65)*spot*.81*gallery*(1.-lit));
       }
       if(vLamp>.001) {
         float on = smoothstep(0.25,1.0,vLamp);

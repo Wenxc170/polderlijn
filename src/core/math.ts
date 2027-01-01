@@ -1,3 +1,4 @@
+import {survey} from './relief.ts'
 import { valley } from '../data/basins.ts'
 import { benelux,de,germany } from '../data/region.ts'
 export const TAU = Math.PI * 2
@@ -102,7 +103,7 @@ export class Grid<T> {
 
 // Station aprons and gradients are solved on one compact elevation field.
 // The same bytes and bilinear sampling are used by trains, props and the GPU.
-// One byte is 25 cm. A horizontal step is 32 model metres.
+// One unit is 25 cm. A horizontal step is 32 model metres.
 const x0=germany?-43008:benelux?-38912:-2048,z0=germany?-69632:-8192
 const w=germany?5504:benelux?1792:576,h=germany?5760:benelux?2176:1216
 const [xDE,zDE,pitch,cols,rows,encoded]=de?.land.grid||[0,0,1,0,0,'']
@@ -119,14 +120,15 @@ function reliefSample(x:number,z:number){
   return Math.round(mix(mix(a===255?m:a,b===255?m:b,u-i),mix(c===255?m:c,d===255?m:d,u-i),v-j))
 }
 export const germanTerrain=(x:number,z:number)=>reliefSample(x,z)>=0
-const field=new Uint8Array(w*h)
+const field=germany?new Uint16Array(w*h):new Uint8Array(w*h)
+let corridors=field instanceof Uint16Array?survey(field,w,h):undefined
 export const elevation={x0,z0,w,h,field}
 type Yard={ground:number,first:number,last:number,minI:number,maxI:number,minJ:number,maxJ:number}
 const yards:Yard[]=[]
 let cells=new Int32Array(0),used=0
 export function terraceYard(lon:number,lat:number,rank:number,cut=false,urban=false,airfield=false){
   const {x,z}=project(lon,lat)
-  if(!rough(x,z,330))return
+  if(!germany&&!rough(x,z,330))return
   const radius=(airfield?402:rank>=2||urban?174:110)+34
   const a=(x-x0)/32,b=(z-z0)/32,r=radius/32
   const j0=Math.max(1,Math.ceil(b-r)),j1=Math.min(Math.floor(b+r),h-2)
@@ -142,7 +144,7 @@ export function terraceYard(lon:number,lat:number,rank:number,cut=false,urban=fa
       if((i-a)**2+(j-b)**2<=r*r)cells[used++]=i+j*w
     }
   }
-  if(used>first)yards.push({ground:cut?0:baseHeight(x,z),first,last:used,minI:i0,maxI:i1,minJ:j0,maxJ:j1})
+  if(used>first)yards.push({ground:cut?0:germany?Math.round(4*terrain(x,z)):baseHeight(x,z),first,last:used,minI:i0,maxI:i1,minJ:j0,maxJ:j1})
 }
 function rough(x:number,z:number,r:number){
   return germany&&x>=xDE-r||x>=-489-r&&x<=13419+r&&z>=-7131-r&&z<=5494+r||
@@ -193,33 +195,9 @@ function fillLowCountries(){
   }
 }
 
-// The same DEM cell covers a dozen output columns. Reuse its corner
-// values, preserving reliefSample's interpolation order at half-step ties.
-function fillGermany(){
-  if(!reliefDE)return
-  const weight=new Float64Array(w),edge=new Int32Array(cols)
-  for(let i=0;i<w;i++){
-    const u=(x0+32*i-xDE)/pitch
-    weight[i]=u-Math.floor(u)
-  }
-  for(let i=0;i<cols;i++)edge[i]=clamp(Math.ceil((xDE+i*pitch-x0)/32),0,w)
-  for(let j=0;j<h;j++){
-    const v=(z0+32*j-zDE)/pitch,r=v|0,t=v-r
-    if(v<0||r>=rows-1)continue
-    for(let i=0;i<cols-1;i++){
-      const k=r*cols+i,a=reliefDE[k],b=reliefDE[k+1],c=reliefDE[k+cols],d=reliefDE[k+cols+1]
-      if((a&b&c&d)===255)continue
-      const m=Math.min(a,b,c,d),A=a===255?m:a,B=b===255?m:b,C=c===255?m:c,D=d===255?m:d
-      for(let p=edge[i];p<edge[i+1];p++){
-        const s=weight[p]
-        field[j*w+p]=Math.round(mix(mix(A,B,s),mix(C,D,s),t))
-      }
-    }
-  }
-}
 export function gradeLandscape(){
-  fillLowCountries()
-  fillGermany()
+  if(!germany)fillLowCountries()
+  const ribbon=corridors?.corridor,step=corridors?.step??1,rw=corridors?.width??0
   for(const a of yards){
     if(benelux&&a.ground>0)for(let n=a.first;n<a.last;n++)if(!field[cells[n]]){
       a.ground=0;break
@@ -227,9 +205,9 @@ export function gradeLandscape(){
     for(let n=a.first;n<a.last;n++)field[cells[n]]=a.ground
   }
 
-  // A step costs >=6 and heights are bytes. After the first full pass a
-  // lowered yard can only change cells within 43 steps. Merge adjacent
-  // 64x64 tiles into intervals, keeping the chamfer scan in row order.
+  // Restrict the gradient along the railway ribbon and retain the
+  // steeper flanks and ridge lines outside it. Merge adjacent dirty
+  // tiles into intervals to keep every sweep in row order.
   const nx=Math.ceil(w/64),ny=Math.ceil(h/64)
   const dirty=new Uint8Array(nx*ny).fill(1)
   const start=new Int32Array(ny+1),ranges=new Int32Array(ny*(nx+1))
@@ -237,15 +215,17 @@ export function gradeLandscape(){
   function sweep(dir:number){
     const dy=dir*w
     for(let j=dir>0?minJ:maxJ;j>=minJ&&j<=maxJ;j+=dir){
-      const row=j*w,t=j>>6
+      const row=j*w,t=j>>6,line=Math.round(j/step)*rw
       for(let q=start[t];q<start[t+1];q+=2){
         const left=row+ranges[q],right=row+ranges[q+1]
         const end=dir>0?right+1:left-1
         for(let k=dir>0?left:right;k!==end;k+=dir){
           const v=field[k]
           if(v<=6)continue
-          let m=field[k-dir]+6
-          const b=field[k-dy]+6,c=field[k-dy-1]+8,d=field[k-dy+1]+8
+          const rail=!ribbon||ribbon[line+Math.round((k-row)/step)]
+          const cost=rail?6:53,diagonal=rail?8:74
+          let m=field[k-dir]+cost
+          const b=field[k-dy]+cost,c=field[k-dy-1]+diagonal,d=field[k-dy+1]+diagonal
           if(b<m)m=b;if(c<m)m=c;if(d<m)m=d
           if(m<v)field[k]=m
         }
@@ -265,6 +245,10 @@ export function gradeLandscape(){
     }
     start[ny]=p
     sweep(1);sweep(-1)
+    // Weighted slopes can take a second turn at the edge of a valley.
+    // A narrow second pass handles a descending railway that changes
+    // direction, before setting the shared elevation of adjacent aprons.
+    if(ribbon){sweep(1);sweep(-1)}
     dirty.fill(0);changed=false
     minI=w;maxI=0;minJ=h;maxJ=0
     for(const a of yards){
@@ -279,16 +263,18 @@ export function gradeLandscape(){
       if(low===high)continue
       for(let n=a.first;n<a.last;n++)field[cells[n]]=low
       a.ground=low;changed=true
-      minI=Math.min(minI,a.minI-44);maxI=Math.max(maxI,a.maxI+44)
-      minJ=Math.min(minJ,a.minJ-44);maxJ=Math.max(maxJ,a.maxJ+44)
-      const left=Math.max(0,(a.minI-44)>>6),right=Math.min(nx-1,(a.maxI+44)>>6)
-      const top=Math.max(0,(a.minJ-44)>>6),bottom=Math.min(ny-1,(a.maxJ+44)>>6)
+      const reach=germany?Math.max(44,Math.ceil((high-low)/6)+2):44
+      minI=Math.min(minI,a.minI-reach);maxI=Math.max(maxI,a.maxI+reach)
+      minJ=Math.min(minJ,a.minJ-reach);maxJ=Math.max(maxJ,a.maxJ+reach)
+      const left=Math.max(0,(a.minI-reach)>>6),right=Math.min(nx-1,(a.maxI+reach)>>6)
+      const top=Math.max(0,(a.minJ-reach)>>6),bottom=Math.min(ny-1,(a.maxJ+reach)>>6)
       for(let j=top;j<=bottom;j++)dirty.fill(1,j*nx+left,j*nx+right+1)
     }
     // Keep the original sweep boundaries at the cropped table edges.
     minI=Math.max(1,minI);maxI=Math.min(w-2,maxI)
     minJ=Math.max(1,minJ);maxJ=Math.min(h-2,maxJ)
   }
+  corridors=undefined
   yards.length=used=0
   cells=new Int32Array(0)
 }

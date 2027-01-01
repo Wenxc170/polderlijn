@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Station } from '../core/network.ts'
 import { Batch,labelTexture,modelMat,placard } from './kit.ts'
 import { person,prefab,type Props } from './props.ts'
+import {berlinCar} from '../core/concourse.ts'
 import { berlinPlatz } from './berlinPlatz.ts'
 
 // DB plan 1071. The upper Stadtbahn runs along local x. Coordinates in
@@ -243,12 +244,7 @@ function panoramicLift(b:Batch,gl:Batch,p:Props,signs:Guidance,k:number,floors:n
   const car=cabin.mesh(modelMat,false)
   car.position.set(q,base,q)
   p.root.add(car)
-  const route=[0,1,2,3,4,3,2,1]
-  p.updates.push(sim=>{
-    const time=sim.sceneTime/7.6+(k>0?0:3.71),i=Math.floor(time)%8
-    const t=Math.min(1,(time%1)*1.7),a=floors[route[i]],b=floors[route[(i+1)%8]]
-    car.position.y=a+(b-a)*t*t*(3-2*t)
-  })
+  p.updates.push(sim=>{car.position.y=berlinCar(sim.sceneTime,k,floors)})
 }
 
 // The pale rims and timber fascia make the mezzanines readable from the

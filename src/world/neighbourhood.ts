@@ -6,6 +6,8 @@ import {nearHighways,underRoad,type Viaduct} from './highways.ts'
 import {RoadSpace,crosses,type Mouth} from './roadSpace.ts'
 import {ringLand} from './grachten.ts'
 import {regionAt,type Geography} from './geography.ts'
+import {mountainStop} from './alpineRail.ts'
+import {onLandmark,castleSite} from './sightSites.ts'
 import {districtStreets} from './districtStreets.ts'
 import {frontage} from './streetPlan.ts'
 import {blockAt,plotWidth,squarePlan} from './germanBlocks.ts'
@@ -16,6 +18,11 @@ export type Site=XZ & {power:number,st:Station,city:boolean}
 const bridgeClear=(st:Station,x:number,z:number,r:number)=>{
   const c=st.coords(x,z)
   const u=c.u,v=c.v
+  if(onLandmark(st.code,u,v,r))return false
+  if((st.code==='XCHBS'||st.code==='XCHBB'||st.code==='XATSG')&&Math.abs(u)<144+r&&v> -112-r&&v<0)return false
+  if(st.centreIsland&&Math.abs(u)<85+r&&Math.abs(v)<79+r)return false
+  if(st.code==='DTCP'&&((Math.abs(u)<106+r&&v> -82-r&&v<81+r)||
+     u< -5+r&&u> -155-r&&Math.abs(v-(-62.812+.876*u))<13+1.34*r))return false
   // Keep the arterial, quays and Stadtbahn clear even when the adjacent
   // station has only streamed its distant representation.
   if((st.code==='DKK'||st.code==='DKKDT')&&
@@ -31,8 +38,9 @@ const bridgeClear=(st:Station,x:number,z:number,r:number)=>{
   if(st.code==='DSCOC'&&Math.hypot((u+145)/(79+r),(v+116)/(61+r))<1)return false
   if(st.code==='DMMW'&&u>=-87-r&&u<=-8+r&&v>=-132-r&&v<=-74+r)return false
   if(st.code==='ASD'&&ringLand(u,v,r))return false
-  if(airportDE.has(st.code)&&Math.abs(u)<159+r&&v> -152-r&&v<93+r)return false
-  if((st.code==='SHL'||st.code==='BFBNL')&&Math.abs(u+(st.code==='BFBNL'?84:0))<286+r&&Math.abs(v)<252+r)return false
+  if(st.code==='DKDF'&&u>117-r&&u<201+r&&v< -9+r&&v> -300-r)return false
+  if(airportDE.has(st.code)&&Math.abs(u)<162+r&&v> (st.code==='DFFLU'?-237:-188)-r&&v<(st.code==='DFFLF'?211:93)+r)return false
+  if((st.code==='SHL'||st.code==='BFBNL')&&Math.abs(u+(st.code==='BFBNL'?84:0))<286+r&&v> -315-r&&v<252+r)return false
   if(['ZVT','BLZS','BFSD','BFBK'].includes(st.code)&&Math.abs(u)<224+r&&Math.abs(v)<223+r)return false
   if(st.code==='LPFK'&&Math.abs(u)<125+r&&Math.abs(v)<168+r)return false
   if(st.code==='BFNR'&&Math.abs(u)<143+r&&v<-48&&v>-152-r)return false
@@ -92,6 +100,7 @@ export class Neighbourhood {
     }
     this.bridges=nearHighways(net,x,z,halo+12)
     this.net.stationGrid.visit(x,z,halo+925,st=>{
+      if(mountainStop(st))return
       const city=st.urban||st.canal
       const local=germanStation(st)
       const power=st.code==='ASD'?769:st.rank===3?647:city?432:
@@ -103,6 +112,7 @@ export class Neighbourhood {
   }
   ground(x:number,z:number,r:number,rail=28){
     if(!this.geo.dry(x,z))return false
+    if(Math.abs(x-castleSite.x)<114+r&&Math.abs(z-castleSite.z)<126+r)return false
     if(x>-9730&&x<-9330&&z>-1520&&z<-1240&&atRingvaart(x,z,r))return false
     for(const b of this.bridges)if(underRoad(b,x,z,r))return false
     for(const s of this.spots){
@@ -138,8 +148,14 @@ export class Neighbourhood {
         ok=end(z)||end(z+lot)
       }
     }
+    let prev=ok?terrain(x,z):0
     for(let d=0;ok&&d<=lot;d+=8){
       const X=x+du*d,Z=z+dv*d
+      const y=terrain(X,Z)
+      // Keep the whole carriageway on the bench, including the uphill
+      // kerb. A level centreline alone can cut a street into a cliff.
+      if(Math.abs(y-prev)>1.12||Math.max(Math.abs(terrain(X+4.6*dv,Z-4.6*du)-y),Math.abs(terrain(X-4.6*dv,Z+4.6*du)-y))>.385){ok=false;break}
+      prev=y
       ok=this.ground(X,Z,5.6)&&this.geo.dry(X+4.6*dv,Z-4.6*du)&&this.geo.dry(X-4.6*dv,Z+4.6*du)
     }
     this.edges.set(key,ok)
@@ -247,7 +263,7 @@ export function stationAccess(net:Network,geo:Geography,st:Station){
   if(hit)return hit
   const result:Mouth[]=[]
   cache.set(st,result)
-  if(st.country!=='DE'||st.junction||st.streetStop||airportDE.has(st.code)||
+  if(st.country!=='DE'||st.junction||st.streetStop||mountainStop(st)||airportDE.has(st.code)||
     ['DAH','DKK','DKKDT','DMMP','DTS','DBHBF','DBALE'].includes(st.code))return result
   const local=new Neighbourhood(net,geo,st.x,st.z,true)
   const layout=districtStreets(net,geo,st),{front,rear,lo,hi}=frontage(st)
@@ -290,11 +306,12 @@ export function stationAccess(net:Network,geo:Geography,st:Station){
       const skew=(dx0*tx+dz0*tz)/(dx0*tz-dz0*tx)
       const m:Mouth={x,z,dx:dx0,dz:dz0,length,skew,width:head?Math.hypot(1,skew):length/depth,
         y:ramp?terrain(point.x,point.z):st.ground,slope:0,
-        station:true,code:st.code,d:h}
+        station:true,sidewalk:!!head,code:st.code,d:h}
       let ok=true,prev=terrain(x,z)
       for(let d=4;ok&&d<length;d+=4){
         const u=x+dx0*d,v=z+dz0*d,y=terrain(u,v)
-        ok=Math.abs(y-prev)<.269&&net.clear(u,v,15)&&geo.dry(u,v)
+        const c=st.coords(u,v)
+        ok=!onLandmark(st.code,c.u,c.v,5.3)&&Math.abs(y-prev)<.269&&net.clear(u,v,15)&&geo.dry(u,v)
           &&geo.dry(u+4.9*dz0,v-4.9*dx0)&&geo.dry(u-4.9*dz0,v+4.9*dx0)
           &&survey.roads.free(u,v,5.68)&&!survey.bridges.some(b=>underRoad(b,u,v,6))
           &&survey.spots.every(s=>s.st===st||bridgeClear(s.st,u,v,6)||

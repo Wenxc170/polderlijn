@@ -369,7 +369,7 @@ function funicular(b:Batch,gl:Batch,p:Props,y:number){
       }
       for(const s of [-1,1])b.box(x+s*10.449,h+4.043,z,.173,4.01,12.643,glass,.417)
       for(const v of [-7.04,7.04])b.box(x,h+6.348,z+v,23.745,.413,.627,red)
-      gl.box(x,h+6.549,z,23.685,.199,14.378,0x86bec8)
+      gl.box(x,y+h+6.549,z,23.685,.199,14.378,0x86bec8)
       for(let i=-4;i<=4;i++)b.box(x+2.72*i,h+6.688,z,.266,.421,15.027,iron)
       for(let j=0;j<7;j++){
         const u=x+p.rng.range(-2.859,2.859)

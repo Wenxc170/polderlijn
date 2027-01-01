@@ -1,19 +1,28 @@
 import * as T from 'three'
+import {mountainStop} from './alpineRail.ts'
+import {neuschwanstein} from './neuschwanstein.ts'
+import {onLandmark,castleSite} from './sightSites.ts'
 import {germanTown} from './germanDistricts.ts'
 import { Rng, TAU, clamp, dist2, terrain, smooth } from '../core/math.ts'
 import { Network, Station } from '../core/network.ts'
+import { ordinaryStation } from '../core/stationDesign.ts'
 import { CameraRig } from '../view/camera.ts'
 import type { Simulation } from '../core/sim.ts'
 import { Batch, glassMat, release, zone, deck, canStreamBuild, recordStreamBuild } from './kit.ts'
 import { Props } from './props.ts'
+import {duivendrechtSquare} from './duivendrecht.ts'
 import {stadsbalkon} from './studentCities.ts'
-import {oudeStation} from './delft.ts'
+import {houtenSquare} from './houten.ts'
+import {tuDelft,campusSquare} from './tuDelft.ts'
+import {oudeStation,tramSquare} from './delft.ts'
 import { church, cityRow, house } from './architecture.ts'
 import { buildStation } from './station.ts'
+import {stationGround} from './subsurface.ts'
 import {busplein,castalia,cubes,deValk,domplein,koppelpoort,lichttoren} from './centres.ts'
 import { port } from './port.ts'
 import { veluwe } from './provinces.ts'
 import { museum, northTower } from './heritage.ts'
+import {brusselsForecourt} from './airportCity.ts'
 import { airport } from './airport.ts'
 import { subway } from './subway.ts'
 import { regionAt, Geography,landings } from './geography.ts'
@@ -54,15 +63,15 @@ function tulips(b:Batch,p:Props,x:number,y:number,z:number,length:number,width:n
 function city(st:Station,b:Batch,w:Batch,p:Props){
   const y=st.ground,metro=st.code==='ASD',r=p.rng
   const big=st.lanes.length===4
-  const modern=['RTD','GVC','UT','EHV','ASDZ','ASS','ASDM','ALM','SHL'].includes(st.code)
+  const modern=['RTD','GVC','UT','EHV','ASDZ','ASS','ASDM','ASB','ALM','SHL'].includes(st.code)
   const harbour=st.code==='RTD'||st.code==='SDM'
   const buses=st.code==='AH'||st.code==='EHV'
   const green=st.code==='HLM'||st.code==='ZD'||st.code==='AMR'||st.code==='HN'
   const ground=0xbdb6a0
   const left=st.rearAnnex,right=st.forecourt
   const transfer=st.code==='UT'||st.code==='RTD'
-  const raised=(st.code==='ASS'||st.code==='ASDM')&&!!st.wing
-  if(!st.tunnel&&!metro)b.box(0,y-.076,(left+right)/2,big?132:104,.362,(big?46:28)+right-left,ground)
+  const raised=st.code==='ASS'&&!!st.wing||st.raisedConcourse
+  if(!st.tunnel&&!metro&&!ordinaryStation(st))b.box(0,y-.076,(left+right)/2,big?132:104,.362,(big?46:28)+right-left,ground)
   for(const side of [-1,1]){
     if(st.canal&&!metro){
       const height=st.y-y-.85
@@ -78,9 +87,11 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     }
   }
   const {front:road,rear:north,lo,hi}=frontage(st)
-  street(b,p,lo,hi,road,y)
+  if(st.code==='DT')tramSquare(b,p,y,road)
+  else street(b,p,lo,hi,road,y)
   street(b,p,lo,hi,north,y,0,true,metro)
-  if(big){
+  if(st.centreIsland)return houtenSquare(st,b,p)
+  if(big&&!ordinaryStation(st)){
     b.slab(-8,y+.12,left-37.4,129,7.7,0xc1bba8)
     if(metro)b.slab(-6,y+.119,left-23,128,4.32,0xaea994)
   }
@@ -119,20 +130,35 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
   const stop=st.canal?74:st.tunnel?96:137
   for(let i=st.tunnel?-99:-146;i<stop;i+=9.8){
     const h=r.range(5.73,9.59)
-    if(!st.canal||Math.abs(i-45)>6&&Math.abs(i+53)>6){
+    if(st.code!=='DT'&&(!st.canal||Math.abs(i-45)>6&&Math.abs(i+53)>6)){
       p.tree(i,y+.16,road+6.41,h,i%13>10?'pink':'park')
       p.lamp(i+2.8,y+.24,road+5.788)
     }
-    if(!raised&&(metro?i<-76:i<-60||i>44))p.tree(i,y+.15,road-5.765,r.range(4.3,7.734))
+    if(st.code!=='DT'&&!raised&&(metro?i<-76:i<-60||i>44))p.tree(i,y+.15,road-5.765,r.range(4.3,7.734))
     const gate=st.code==='UT'?i>=-68&&i<=35:st.code==='RTD'?Math.abs(i)<41:metro?Math.abs(i+8)<58:false
-    if(!gate&&(!st.tunnel&&Math.abs(i)>20||Math.abs(i)>47))p.tree(i,y+.16,north+5.878,r.range(5.57,9.49))
+    if(!(st.code==='DT'&&i>80&&i<98)&&!gate&&(!st.tunnel&&Math.abs(i)>20||Math.abs(i)>47))p.tree(i,y+.16,north+5.878,r.range(5.57,9.49))
     if(Math.floor(i)%3===0)p.lamp(i,y+.16,north-5.559)
     if(i>-119){
       p.person(i+1.743,y+.18,road+5.622,r.next()*TAU)
       p.person(i-.61,y+.18,north-5.713,r.next()*TAU)
     }
   }
-  if(buses)busplein(b,p,y,st.code==='AH')
+  if(st.code==='DT'){
+    tuDelft(st,b,p)
+    const [u,v]=p.bank!(-110,103,44.37,0,11.724)
+    water(b,w,u,v,44.37,11.724,y,0,true)
+    if(v-u>45)p.boat(u,v,44.37,y+.146,0,false,3)
+    for(const x of [-43.75,29.8])if(x>u+5&&x<v-5)archBridge(b,x,y-.21,44.37,3.871,14.352,Math.PI/2,4.15)
+    b.slab(0,y+.094,53.986,185.8,6.117,0xb88d77)
+    p.cycle(-84,84,54.4,y+.113,0,6)
+    for(let j=-7;j<=7;j++){
+      const x=12.36*j
+      if(Math.abs(x-29.8)<4||Math.abs(x+43.75)<4)continue
+      p.tree(x,y+.14,51.984,5.64+Math.sin(j)*.73)
+      p.lamp(x+3.571,y+.154,52.422)
+    }
+    cityRow(p,-83,63.814,y,24,Math.PI,7.319)
+  }else if(buses)busplein(b,p,y,st.code==='AH')
   else if(st.code==='RTD'){
     cubes(b,p,y,right)
     cityRow(p,-81,frontZ,y,7,Math.PI,7.33)
@@ -197,7 +223,7 @@ function city(st:Station,b:Batch,w:Batch,p:Props){
     p.windmill(-95,y,left-32,.03,1.17)
     tulips(b,p,-119,y,left-29,25,15,-.052)
   }
-  if(raised)return
+  if(raised||st.code==='DT')return
   if(!modern&&!st.tunnel)for(let j=0;j<4;j++)p.tree(-72+j*4.2,y,left-26.214,r.range(5.968,9.82),'poplar')
   for(const k of [-1,1]){
     const x=k*35.074
@@ -224,9 +250,11 @@ function village(st:Station,b:Batch,w:Batch,p:Props,net:Network,geo:Geography){
   const woods=region==='vel'||region==='east'
   const big=st.lanes.length===4,south=region==='hills'
   const {front:z,rear,lo,hi}=frontage(st)
-  b.box(0,y-.061,0,87,.36,big?39:28,0xb8b29a)
+  if(!ordinaryStation(st))b.box(0,y-.061,0,87,.36,big?39:28,0xb8b29a)
   street(b,p,lo,hi,z,y,0,true,false)
   street(b,p,-99,99,rear,y,0,true,false)
+  if(st.centreIsland)return houtenSquare(st,b,p)
+  if(st.code==='DTCP'&&st.deck)return campusSquare(b,w,y,z,rear,p)
   for(let j=0;j<8;j++){
     const x=-53+j*13.723
     if(Math.abs(x)>12||j%2===0)p.tree(x,y,z+5.95,r.range(4.37,7.3),r.pick(['pink','park','park']))
@@ -281,6 +309,7 @@ export class StationDistricts {
   tiles=new Map<Station,District>()
   approaches=new Map<Station,District>()
   visible=new Map<Station,District>()
+  private palace?:{root:T.Group,tick:number}
   tick=0
   constructor(net:Network,scene:T.Scene,landscape:Landscape,geo:Geography){
     this.net=net;this.scene=scene;this.landscape=landscape;this.geo=geo
@@ -339,7 +368,7 @@ export class StationDistricts {
       }
     }
     const lanes=st.country==='DE'?stationAccess(this.net,this.geo,st):[]
-    if(st.country==='DE')adjacentStreets(this.net,this.geo,st,b,p,light)
+    if(st.country==='DE'&&!mountainStop(st))adjacentStreets(this.net,this.geo,st,b,p,light)
     if(light){
       approachTown(st,b,p,water,lanes)
       b.add(root)
@@ -349,18 +378,25 @@ export class StationDistricts {
       this.approaches.set(st,tile)
       return tile
     }
+    const local=ordinaryStation(st)
     p.stands=(key,x,z,width,depth,angle)=>{
       const office=key.startsWith('office'),house=key.startsWith('gable')||key.startsWith('zaan')
       if(!office&&!house&&!key.startsWith('tree')&&!key.startsWith('brush')&&!key.startsWith('lamp')&&!key.startsWith('local'))return true
       const pt=st.local(x,z)
       if(!this.geo.dry(pt.x,pt.z))return false
       const r=house?6.31*Math.max(width,depth):office?8.675*Math.max(width,depth):key.startsWith('tree')?2.017*width:.57
-      if(!freePlot(x,z,r)||lanes.some(m=>crosses(m,pt.x,pt.z,r)))return false
-      if(key.startsWith('local')&&Math.abs(x)<46)return true
+      if(onLandmark(st.code,x,z,r)||!freePlot(x,z,r)||lanes.some(m=>crosses(m,pt.x,pt.z,r)))return false
+      if(key.startsWith('local')&&Math.abs(x)<46&&(!local||Math.abs(z)<local.halfWidth))return true
+      if(local&&(house||office)&&!plot(x,z,r))return false
+      if(local&&!house&&!office){
+        const {hallX,hallZ,hallWidth,hallDepth}=local
+        if(Math.abs(x-hallX)<hallWidth/2+r&&Math.abs(z-hallZ)<hallDepth/2+r+.91)return false
+        if(!local.paired&&Math.abs(x+(z>0?hallX:-hallX))<1.79+r&&Math.abs(z)<local.halfWidth+3.53+r)return false
+      }
       if(!house&&!office&&Math.abs(x)<59&&Math.abs(z)>(st.lanes.length===2?9.5:17.8)){
         // Beside the platform our own tracks are safely behind the kerb.
         // A neighbouring curve can still cut through the trees or a lamp.
-        return st.country!=='DE'&&st.code!=='ASS'&&st.code!=='ASDM'||this.net.clear(pt.x,pt.z,r+4.7)
+        return !local&&st.country!=='DE'&&st.code!=='ASS'&&!st.raisedConcourse||this.net.clear(pt.x,pt.z,r+4.7)
       }
       const spread=st.lanes.length===4?9.1*(1-smooth(44,124,Math.abs(x))):0
       if(!this.net.clear(pt.x,pt.z,4.436+spread+r))return false
@@ -374,12 +410,17 @@ export class StationDistricts {
       return true
     }
     buildStation(st,b,glass,p,this.net)
+    if(st.tunnel)stationGround(st,b,p,glass)
     if(st.tunnel&&st.country!=='DE')subway(st,b,p)
-    if(st.code==='SHL'||st.code==='BFBNL')airport(b,p,st.code==='BFBNL')
+    if(st.code==='SHL'||st.code==='BFBNL'){
+      airport(b,p,st.code==='BFBNL')
+      if(st.code==='BFBNL')brusselsForecourt(b,p)
+    }
+    else if(st.crossingDeck)duivendrechtSquare(st,b,p)
     else if(st.code==='UTM')museum(st,b,p)
     else if(st.country==='NL'&&landings[st.code])coast(st,b,p)
     else if(st.code==='HIL'||st.code==='ZZS')bulbCountry(st,b,glass,water,p)
-    else if(st.country==='DE'&&st.code!=='DAH')germanTown(st,b,glass,water,p,lanes)
+    else if(st.country==='DE'&&st.code!=='DAH'){if(!mountainStop(st))germanTown(st,b,glass,water,p,lanes,this.net)}
     else if(st.country!=='NL')southernTown(st,b,glass,water,p,this.net,this.geo)
     else if(st.urban||st.canal)city(st,b,water,p)
     else village(st,b,water,p,this.net,this.geo)
@@ -397,29 +438,82 @@ export class StationDistricts {
     this.tick++
     const c=rig.center,d=rig.distance
     this.visible.clear()
+    const fuessen=this.net.byCode.DMFSN
+    if(fuessen&&d<2410&&dist2(c,castleSite)<2130**2){
+      if(!this.palace&&canStreamBuild()){
+        const t0=performance.now(),root=neuschwanstein(fuessen)
+        this.scene.add(root)
+        this.palace={root,tick:this.tick}
+        recordStreamBuild(t0)
+      }
+      if(this.palace){this.palace.tick=this.tick;this.palace.root.visible=true}
+    }else if(this.palace){
+      this.palace.root.visible=false
+      if(this.palace.tick<this.tick-300){release(this.palace.root);this.palace=undefined}
+    }
     zone.value.set(100000,100000,1,0)
+    deck.value.set(0,0,0,0)
     if(d<835){
       const list:Station[]=[]
       const reach=d>=712?0:rig.eyeLevel?438:Math.min(407,Math.max(257,d+119))
-      const far=rig.eyeLevel?632:Math.min(700,Math.max(372,d+216))
+      const fra=this.net.byCode.DFFLF,terminal=this.net.byCode.DFFLU
+      const dus=this.net.byCode.DKDFF,regional=this.net.byCode.DKDF
+      const main=!!(reach&&fra&&terminal&&Math.min(dist2(fra,c),dist2(terminal,c))<reach**2)
+      const sky=!!(reach&&dus&&regional&&Math.min(dist2(dus,c),dist2(regional,c))<reach**2)
+      const airport=main||sky
+      const linked=(s:Station)=>main&&(s===fra||s===terminal)||sky&&(s===dus||s===regional)
+      const far=rig.eyeLevel?632:Math.min(700,Math.max(airport?555:372,d+216))
       this.net.stationGrid.visit(c.x,c.z,far,s=>{
         if(dist2(c,s)<far*far)list.push(s)
       })
       list.sort((a,b)=>dist2(a,c)-dist2(b,c))
+      // Over the P4 bend, Unterrath can be marginally closer than either
+      // airport stop. It must not evict the tile that owns the monorail.
+      if(sky&&!rig.inside&&!rig.eyeLevel){
+        const at=regional.coords(c.x,c.z)
+        if(at.u>90&&at.u<225&&at.v<0&&at.v> -315)
+          list.sort((a,b)=>Number(linked(b))-Number(linked(a)))
+      }
+      // The subject of a view can be closer to the neighbouring station
+      // than to its own concourse, e.g. the mining museum at Bochum.
+      if(!rig.inside&&!rig.eyeLevel&&d<460){
+        const i=list.findIndex(s=>{
+          const {u,v}=s.coords(c.x,c.z)
+          return onLandmark(s.code,u,v,9)
+        })
+        if(i>0)list.unshift(...list.splice(i,1))
+      }
+      // Around a hairpin the station behind the observer may still be
+      // nearer. Bring the next underground hall into view before its mouth.
+      if((rig.inside||rig.tunnelCam)&&rig.train.remaining<214&&rig.train.pos>96){
+        const next=rig.train.target
+        const i=next&&list.indexOf(next)
+        if(i>0&&rig.train.link.floor(next).tunnel)list.unshift(...list.splice(i,1))
+      }
       // Dinant's hilltop cable station is across the river. Keep its moving
       // cars and their supports together when looking down from the citadel.
-      const detailed=(s:Station)=>dist2(s,c)<(s.code==='BNDT'&&reach?Math.max(344,reach):reach)**2
+      // In Delft the campus sits between the two station tiles.
+      const detailed=(s:Station)=>{
+        const small=s.country==='DE'&&s!==rig.station&&ordinaryStation(s)?.infill
+        const bound=linked(s)?555:small?Math.min(reach,rig.eyeLevel?284:216):(s.code==='BNDT'||s.code==='DT'||s.code==='DTCP')&&reach?Math.max(344,reach):reach
+        return dist2(s,c)<bound**2
+      }
       if(list.length&&detailed(list[0])){
-        const st=list[0]
+        const top=list[0],under=top.lower
+        const st=under?.tunnel&&under.below&&(
+          rig.section?.q.frame===under||rig.nightCab&&rig.camera.position.y<top.ground-.54
+        )?under:top
         const mid=(st.forecourt+st.rearAnnex)/2,half=(st.forecourt-st.rearAnnex)/2
         zone.value.set(st.x-mid*st.axis.z,st.z+mid*st.axis.x,st.axis.x,st.axis.z)
         deck.value.set(st.ground,st.y,frontage(st).front+5.788-mid,half)
       }
       const use:Station[]=[]
       for(const s of list){
-        if(use.length>=3||!reach||dist2(s,c)>=Math.max(reach,344)**2)break
+        if(use.length>=3||!reach||dist2(s,c)>=Math.max(reach,airport?555:344)**2)break
         if(!detailed(s))continue
-        if(use.some(u=>dist2(s,u)<302**2))continue
+        // The two passenger terminals share a bridge and an apron. Their
+        // land reservations already exclude overlapping houses and roads.
+        if(use.some(u=>dist2(s,u)<302**2&&!(linked(s)&&linked(u))))continue
         let tile=this.tiles.get(s)
         if(!tile){
           if(!canStreamBuild(use.length===0))continue
@@ -442,10 +536,11 @@ export class StationDistricts {
           props.move(life,wind)
           for(const update of props.updates)update(sim)
         }
-        if(s.lower&&(!s.lower.below||s.code==='DBHBF'||s.code==='BFN'||s.code==='DDH'&&rig.section?.st===s||(rig.eyeLevel||rig.tunnelCam)&&pos.y<s.ground-1.25)){
+        if(s.lower&&(!s.lower.below||s.code==='DBHBF'||s.code==='BFN'||rig.section?.st===s||rig.platform?.st===s.lower||(rig.eyeLevel||rig.tunnelCam)&&pos.y<s.ground-1.25)){
           const props=tile.lower||this.lower(tile,s.lower)
           props.root.visible=true
           props.detail(rig.eyeLevel||d<155)
+          for(const part of props.indoor)part.visible=rig.eyeLevel||rig.tunnelCam
           props.move(life,wind)
           for(const update of props.updates)update(sim)
         }else if(tile.lower)tile.lower.root.visible=false

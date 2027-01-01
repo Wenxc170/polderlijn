@@ -10,7 +10,7 @@ export function railExtent(e:Link,s:number){return e.extent(s)}
 // route fan must stay clear, including switch paths the timetable seldom uses.
 export function fouls(net:Network,x:number,y:number,z:number,margin=.3,top=1.6,low=-.35,ignore?:Link){
   let blocked=false
-  const reach=loop+2+margin+7
+  const reach=loop+7+margin+7
   net.proximity.visit(x,z,reach,r=>{
     if(blocked||r.link===ignore)return
     const dx=x-r.x,dz=z-r.z

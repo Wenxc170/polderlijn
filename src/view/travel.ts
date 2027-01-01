@@ -180,7 +180,7 @@ export class TravelDesk {
     else if(k==='itinerary'){this.choice=Number(id);this.panels.refresh()}
     else if(a==='tripmap')this.map()
     else if(a==='depart'&&this.selected){
-      if(missed(this.selected.legs[0])){
+      if(missed(this.selected.legs[0],p.sim)){
         this.find()
         hud.notice('原班次已变动，已刷新行程')
         return true

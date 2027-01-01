@@ -19,31 +19,32 @@ export function streetProfile(st:Station,z:number){
 // Both the station builder and the independent track tiles need exactly the
 // same street ends, even when the two LODs stream in a different order.
 export function frontage(st:Station){
-  const code=st.code,big=st.lanes.length===4
+  const code=st.code,big=st.runningLanes.length===4
   const shift=st.forecourt
   if(st.country!=='NL'){
     const reach=st.urban?148:big?91:96
-    const rear=st.rearAnnex+(code==='BFBSM'?-65.119:code==='BFBCO'?-39.651:big?['BFBCL','BFN','BFL','LUX'].includes(code)?-51.511:-44.754:-31.032)
+    const rear=st.rearAnnex+(code==='BFBSM'?-65.119:code==='BFBCO'?-39.651:code==='BFBCL'?-51.511:big?['BFN','BFL','LUX'].includes(code)?-51.511:-44.754:-31.032)
+    if(code==='DDH')return {lo:-reach,hi:reach,front:51.4,rear:-65.6}
     if(code==='DBHBF')return {lo:-reach,hi:reach,front:47.71,rear:-46.55}
-    if(code==='DHHB')return {lo:-reach,hi:reach,front:40.257,rear}
+    if(code==='DHHB')return {lo:-reach,hi:reach,front:40.257+shift,rear}
     if(code==='DAK'&&st.wing)return {lo:-reach,hi:reach,front:29.487+shift,rear:-35.23}
     if(code==='DMP'&&st.rearAnnex<0)return {lo:-reach,hi:reach,front:42,rear}
     if(code==='DKK'||code==='DKKDT')return {lo:code==='DKK'?-76:-reach,hi:code==='DKKDT'?76:reach,front:29.487+shift,rear}
-    return {lo:-reach,hi:reach,front:code==='BFL'?38.366:big?29.487+shift:20.457,rear}
+    return {lo:-reach,hi:reach,front:code==='BFL'?38.366+shift:big?29.487+shift:20.457+shift,rear}
   }
   if(st.urban||st.canal)return {
     lo:st.tunnel?-111:-170,hi:st.canal?74:st.tunnel?102:151,
     front:big?28.46+shift:19.75,rear:big?-45.75+st.rearAnnex:code==='RTB'?-29.71:-25.71
   }
-  return {lo:-103,hi:104,front:big?24.7:18.411,rear:big?-41:-26}
+  return {lo:-103,hi:104,front:big?24.7+shift:18.411,rear:big?-41:-26}
 }
-export const customYard=(s:Station)=>!!landings[s.code]||['SHL','BFBNL','UTM','ZZS','HIL','LPFK','LBU'].includes(s.code)
+export const customYard=(s:Station)=>s.crossingDeck||!!landings[s.code]||['SHL','BFBNL','UTM','ZZS','HIL','LPFK','LBU'].includes(s.code)
 // Detailed landmarks have their own streets. Anchor the feeder to the
 // actual apron, expressed in the station's local coordinates.
 type Apron=[number,number,number] // left, right, lateral offset
 const forecourts:Record<string,Apron>={
   HIL:[-117.5,117.5,17.53],ZZS:[-110.5,72.5,16.962],
-  SHL:[-116,116,32.778],BFBNL:[-95,83,32.778],
+  SHL:[-116,116,60],BFBNL:[-95,83,32.778],
   UTM:[-102.5,78.5,23],ZVT:[-42.5,94.5,24.41],HLGH:[-43,80,27.227],
   BFBK:[-60.12,138,29.24],BFSD:[-49,138,29.24],BLZS:[-60.12,138,19.48],
   LPFK:[-108,111,24],LBU:[-112,99,21.476]

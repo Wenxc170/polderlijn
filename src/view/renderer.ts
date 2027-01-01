@@ -128,7 +128,7 @@ export class World {
       camera.train=sim.board(st,1)[0]?.train||sim.running[0]||sim.initial
       sim.notice('列车已回库 · '+st.name)
     }
-    camera.update(dt,motion)
+    camera.update(dt,motion,sim.sceneTime)
     this.map.update(camera)
     const diagram=this.map.active
     landscape.uniforms.diagram.value=diagram?1:0
@@ -138,8 +138,10 @@ export class World {
     r.info.reset()
     landscape.update(camera,sim.weather,speed,quality)
     this.districts.update(camera,this.life,this.wind,sim,quality)
-    this.atlas.root.visible=!diagram
-    if(!diagram)this.atlas.update(sim,camera,this.pixel,this.wind,this.life,landscape.sea.position.y,this.districts)
+    // The distant rail ribbons use a world shader without section planes.
+    // Detailed sleepers and moving trains already cover the entire exhibit.
+    this.atlas.root.visible=!diagram&&!camera.section
+    if(this.atlas.root.visible)this.atlas.update(sim,camera,this.pixel,this.wind,this.life,landscape.sea.position.y,this.districts)
     this.country.update(camera,this.wind,this.quality,this.life)
     this.roads.update(sim,camera,this.life,this.districts)
     this.trains.update(sim,camera)

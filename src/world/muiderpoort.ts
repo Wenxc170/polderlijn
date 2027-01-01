@@ -3,8 +3,8 @@ import type {Station} from '../core/network.ts'
 import {labelTexture,placard,modelMat,Batch,type Pt} from './kit.ts'
 import {bicycle,person,type Props} from './props.ts'
 import {clock} from './architecture.ts'
-import {perforatedSlab} from './berlin.ts'
-import {islands} from '../core/fixtures.ts'
+import {perforatedSlab,ramp,runEscalators,type Ramp} from './berlin.ts'
+import {islands,liftPhase,liftX,wellAt} from '../core/fixtures.ts'
 
 // Schelling's fork station. The model straightens both platforms but keeps
 // their different roofs and the high hall in the space between the routes.
@@ -17,11 +17,19 @@ const wellX=4.905,wellZ=.921
 const westRoof={length:50.038,width:4.036,height:4.701,lights:3}
 const eastRoof={length:55.812,width:4.344,height:4.701,lights:5}
 export const muiderpoortRoof=(bank:Station)=>bank.annex?eastRoof:westRoof
-export function muiderpoortPlatform(b:Batch,surface:number,z:number,length:number,w:number){
-  const hole:[number,number,number,number]=[-wellX,wellX,z-wellZ,z+wellZ]
+// The same footprint is cut through the platform skin and the structural
+// deck. At a crossing station it moves clear of the lower running lines.
+type Opening=[number,number,number,number]
+function holes(z:number,st?:Station):Opening[]{
+  const x=wellAt(st),out:Opening[]=[[x-wellX,x+wellX,z-wellZ,z+wellZ]]
+  if(st?.code==='RTD')out.push([11.8,23.26,z-1.014,z+1.014])
+  return out
+}
+export function muiderpoortPlatform(b:Batch,surface:number,z:number,length:number,w:number,st?:Station){
+  const cuts=holes(z,st)
   for(const [y,h,e,col] of [[surface-.02,1.42,0,0x817c70],[surface+.0005,.165,.046,0xbab5a6]]){
     const u=length/2+e,v=w/2+e
-    perforatedSlab(b,y,h,[-u,u,z-v,z+v],[hole],col)
+    perforatedSlab(b,y,h,[-u,u,z-v,z+v],cuts,col)
   }
 }
 
@@ -135,8 +143,8 @@ function access(b:Batch,gl:Batch,z:number,floor:number,top:number){
 
 // One instance per lift. Windows, indicator panel and floor travel
 // together, stopping at both levels before changing direction.
-function liftCars(st:Station,p:Props,bottom:number,top:number){
-  const zones=islands(st),c=new Batch()
+export function liftCars(st:Station,p:Props,bottom:number,top:number,x=wellAt(st)+liftX,zones=[...new Set(islands(st))]){
+  const c=new Batch()
   c.box(0,.022,0,1.684,.051,1.572,lead)
   c.box(0,2.002,0,1.706,.109,1.601,steel)
   c.box(0,1.936,0,1.568,.05,1.436,light,-1.063)
@@ -147,16 +155,27 @@ function liftCars(st:Station,p:Props,bottom:number,top:number){
     for(const d of sides)c.box(d*.778,.977,k*.694,.078,1.96,.099,steel)
   }
   c.box(-.621,1.278,-.609,.158,.541,.122,ochre)
+  // A brushed steel control panel travels with the car, inside the
+  // glazed door. Raised buttons remain visible while passing a slab.
+  c.box(.745,1.219,.584,.079,1.347,.218,lead)
+  c.box(.697,1.469,.584,.019,.669,.188,0x263a40)
+  c.box(.687,1.732,.584,.015,.017,.135,0x81f6bd,-.862)
+  for(const k of sides){
+    const h=1.448+k*.113
+    c.box(.681,h,.584,.021,.157,.137,0x99a7a9)
+    c.box(.663,h,.584,.016,.121,.107,0x38454c)
+    for(const j of sides)c.beam([.652,h+k*.022,.584],[.652,h-k*.019,.584+j*.032],.009,light,.009,-1.36)
+  }
+  c.box(.692,1.042,.584,.018,.138,.141,ochre)
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++)c.box(.697,.796+i*.029,.534+j*.033,.026,.011,.012,steel)
   const mesh=new T.InstancedMesh(c.geometry(),modelMat,zones.length)
-  mesh.name='Muiderpoort lifts'
-  mesh.boundingSphere=new T.Sphere(new T.Vector3(3.867,(bottom+top)/2,0),19.64)
+  mesh.name=st.code+' lifts'
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(x,(bottom+top)/2,0),Math.hypot(Math.max(...zones.map(Math.abs))+1.22,(top-bottom)/2+2.32))
   const m=new T.Matrix4()
   const move=(time:number)=>{
     zones.forEach((z,i)=>{
-      const phase=(time+(st.annex?1.131:0)+i*3.217)%14.9
-      const t=Math.max(0,Math.min(1,(Math.min(phase,14.9-phase)-1.443)/4.502))
-      const y=bottom+(top-bottom)*t*t*(3-2*t)
-      mesh.setMatrixAt(i,m.makeTranslation(3.867,y,z))
+      const y=bottom+(top-bottom)*liftPhase(st,i,time)
+      mesh.setMatrixAt(i,m.makeTranslation(x,y,z))
     })
     mesh.instanceMatrix.needsUpdate=true
   }
@@ -166,6 +185,46 @@ function liftCars(st:Station,p:Props,bottom:number,top:number){
 }
 
 // Five short rooflights on the eastern shelters, three on the west side.
+// The same stairwell cut-out fits the two elevated Amsterdam stations.
+export function platformAccess(st:Station,b:Batch,gl:Batch,p:Props,floor:number,width:number){
+  const zones=[...new Set(islands(st))],wells=zones.flatMap(z=>holes(z,st))
+  perforatedSlab(b,st.y-.357,.788,[-50,50,-width,width],wells,0x747b80)
+  const flights:Ramp[]=[]
+  // An enamel identification strip runs along the inside of the deck
+  // opening, outside the lift car's swept volume. Share it across shafts.
+  const de=st.language==='de',bg=de?'#132d61':st.country==='BE'?'#006798':'#12376e'
+  const face=labelTexture(640,216,g=>{
+    g.fillStyle=bg;g.fillRect(0,0,640,216)
+    g.fillStyle=de?'#e84744':'#ffd03c';g.fillRect(0,0,640,11)
+    g.textBaseline='middle';g.textAlign='center';g.fillStyle='#fff'
+    g.font='bold 64px Arial';g.fillText(st.name,320,77,594)
+    g.font='43px Arial';g.fillText(de?'↑  Gleise      ↓  Ausgang':st.language==='fr'?'↑  Quais      ↓  Sortie':'↑  Sporen      ↓  Uitgang',320,159,601)
+  })
+  for(const z of zones){
+    const x=wellAt(st)
+    b.box(x+wellX-.017,st.y-.144,z,.033,1.865,1.744,lead)
+    for(const k of sides)b.box(x+wellX-.047,st.y-.154+.467*k,z,.03,.047,1.55,light,-.686)
+    const strip=placard(p.root,face,x+wellX-.057,st.y-.171,z,1.342,.451,pi/2)
+    p.indoor.push(strip)
+    if(x){
+      // Two flights give a full-height viaduct a proper intermediate
+      // landing. The lower part lies outside the swept rail envelope.
+      const landing=floor+4.24
+      b.box(x-.36,(landing+floor)/2,z,9.44,landing-floor,1.882,pier)
+      b.box(x-.36,landing-.042,z,9.48,.097,2.037,steel)
+      for(let i=0;i<23;i++){
+        const u=x+4.75+(22-i)*.266,y=4.24*(i+1)/23
+        b.box(u,floor+y/2,z,.271,y,1.944,pier)
+      }
+      for(const k of sides)b.beam([x+10.84,floor+.88,z+k*.902],[x+4.64,landing+.883,z+k*.902],.092,steel)
+      b.at(x,0,0,0,()=>gl.at(x,0,0,0,()=>access(b,gl,z,landing,st.y+1.046)))
+    }else access(b,gl,z,floor,st.y+1.046)
+    if(st.code==='RTD')ramp(b,gl,flights,11.8,z,0,floor,st.y+1.046,11.46)
+  }
+  if(flights.length)runEscalators(p,flights)
+  liftCars(st,p,floor+(st.deck===3?4.24:0),st.y+1.046)
+}
+
 function canopy(b:Batch,gl:Batch,z:number,y:number,bank:Station){
   const {length:len,width,height,lights:count}=muiderpoortRoof(bank)
   const span=len/count,split=.739,roof=y+height,reach=width/2,east=!!bank.annex

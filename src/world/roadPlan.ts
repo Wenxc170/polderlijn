@@ -451,7 +451,7 @@ function hirschgartenGate(net:Network,geo:Geography,e:Link,plan:Plan){
   plan.b=gate
 }
 export function planRoad(net:Network,geo:Geography,e:Link):Plan{
-  if(e.causeway||e.hohenzollern||e.main!==e||e.floorA.tunnel&&e.floorB.tunnel&&e.a.country==='DE')return {side:1,runs:[],guide:''}
+  if(e.rack&&e.a.code!=='DZ6FXQ'||e.causeway||e.hohenzollern||e.main!==e||e.floorA.tunnel&&e.floorB.tunnel&&e.a.country==='DE')return {side:1,runs:[],guide:''}
   const prior=plans.get(e)
   if(prior)return prior
   const base=select(net,geo,e)

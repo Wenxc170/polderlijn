@@ -5,7 +5,6 @@ import { clamp, smooth, project } from '../core/math.ts'
 import type { Train } from '../core/sim.ts'
 import {livery,type Livery} from '../core/identity.ts'
 import { Station } from '../core/network.ts'
-import { haltName } from '../core/fixtures.ts'
 import { legLinks, type Journey } from '../core/journey.ts'
 import type { World } from './renderer.ts'
 import { benelux,germany } from '../data/region.ts'
@@ -17,11 +16,13 @@ type Placed={st:Station;dotX:number;dotY:number;a:number;b:number;w:number;h:num
 
 const special=['ASD','RTD','UT','GVC','EHV','AH','AMF','LEDN','GN','MT','LW','ZL','ES','MDB','AMR','BD','HDR','NM','HT','APD','HLM','VL','HGL','ASN','EMN','TB','LLS','DV','HRL','VS','ALM','SHL','HVS']
 const southern='BFBCL LUX BFN BFL BFGSP BFR BFNR BFCR BFSD BFMS LETT BBLL BFLV BFM BFBMZ BFBN BFBNL LES BLK BFHS LWB BFTY'.split(' ')
-const germanHubs='DBHBF DHHB DMH DFF DKK DDH DLL DHH DTS DNN DHB DWR DAK DUE DEDO DKD DRM DAH DRK DSSH DFKW DNRH DLM DKO DFW DFMZ DHO DEMST DTU DSTR DAA DFFLF DBFBB'.split(' ')
-const showCities:Record<string,string>={DFF:'Frankfurt am Main',DMH:'München',DBHBF:'Berlin',DHHB:'Hamburg',DKK:'Köln',BFN:'Antwerpen',BFBCL:'Bruxelles',BFL:'Liège',BFGSP:'Gent',BFCR:'Charleroi',BFSD:'Oostende'}
+const germanHubs='DBHBF DHHB DMH DFF DKK DDH DLL DHH DTS DNN DHB DWR DAK DUE DEDO DKD DRM DAH DRK DSSH DFKW DNRH DLM DKKO DFW DFMZ DHO DEMST DTU DSTR DAA DFFLF DBFBB D02628 DAL DBPD DEE DHBS DKB DLH DMA DNWH DRF DMFHM DEDG DBPAF DBOK'.split(' ')
+const showCities:Record<string,string>={DFF:'Frankfurt am Main',DMH:'München',DBHBF:'Berlin',DHHB:'Hamburg',DKK:'Köln',BFN:'Antwerpen',BFBCL:'Bruxelles',BFL:'Liège',BFGSP:'Gent',BFCR:'Charleroi',BFSD:'Oostende',DFFLF:'Frankfurt Flughafen',DMFHM:'München Flughafen',DBFBB:'BER',DAA:'Altona',BFBMZ:'Bruxelles-Midi'}
 const westHubs=new Set(['RTD','GVC','LEDN','HLM','AMR','HDR','LW','MDB'])
 const eastHubs=new Set(['AMF','AH','UT','GN','ZL','MT','ES','EHV'])
-const majorHubs=new Set([...germanHubs.slice(0,10),'BFN','BFBCL','BFL','LUX','BFGSP'])
+// Blue = principal interchange or major gateway. Label density is
+// controlled independently, so adding a hub never crowds out its region.
+const majorHubs=new Set([...germanHubs,...'BFN BFBCL BFBMZ BFBN BFL LUX BFGSP BFR BFNR BFCR BFLV BFBNL BFM LES GN MT ZL LW SHL HLM HT BD ES TB NM ALM DT'.split(' ')])
 
 const ORDER_DEFAULT=[0,1,2,3] as const
 const ORDER_WEST=[2,0,1,3] as const
@@ -57,7 +58,6 @@ export class Markers {
     this.resize()
   }
   private computeOrder(s:Station){
-    if(s.tram)return -2+s.rank
     const idx=special.indexOf(s.code)
     if(germany&&s.country==='DE'){
       const at=germanHubs.indexOf(s.code)
@@ -130,7 +130,7 @@ export class Markers {
       for(const t of mapActive?this.world.map.displayed:this.world.trains.seen){
         if(!mapActive&&!rig.section&&t.underground!==rig.nightCab)continue
         if(d<1200){
-          const lim=d*3+260+t.link.length
+          const lim=Math.max(d*3+260,rig.eyeLevel||rig.mode==='follow'?2140:1550)+t.link.length
           if(Math.abs(t.from.x-cx)>lim||Math.abs(t.from.z-cz)>lim)continue
         }
         const n=d<500?t.stock.cars*2:0
@@ -156,7 +156,7 @@ export class Markers {
       return best
     }
     const map=mapActive?this.world.map:undefined
-    return this.screen.pick(x,y,dist+3,d,map?.stations,map?.showTrams)??best
+    return this.screen.pick(x,y,dist+3,d,map?.stations)??best
   }
   private highlight(route:Journey){
     const g=this.g
@@ -349,11 +349,11 @@ export class Markers {
         const wasShown=this.lastSlot.has(s)
         if(chart.active&&chart.mode==='speed'&&d>89000&&!majorHubs.has(s.code)&&!['ASD','UT','RTD','EHV','GN'].includes(s.code))continue
         if(!itinerary){
-          if(s.tram&&!(chart.active&&chart.showTrams)&&d>(wasShown?4900:4450))continue
-          if(s.tram&&chart.active&&d>(wasShown?8600:7400))continue
           if(ord<99&&d>(wasShown?48500:44500))continue
           if(ord<18&&d>(wasShown?16000:14500))continue
-          if(s.rank===0&&!(s.tram&&chart.active&&chart.showTrams)&&d>(wasShown?8000:7200))continue
+          if(s.rank===0&&d>(wasShown?8000:7200))continue
+          if(s.country==='DE'&&s.urban&&s.rank<2&&ord<20&&s!==rig.station&&d>
+            (s.rank?5700:2930)*(wasShown?1.14:1))continue
         }
         // Project within a guard band around the viewport so off-screen hubs still
         // reserve their slots, preventing edge-crossing cascades during panning.
@@ -361,7 +361,6 @@ export class Markers {
         if(!pt)continue
         let name=s.name
         if(this.shortNames)name=showCities[s.code]||name.replace(' Centraal','').replace(' Centrum','').replace(/ Hbf$/,'')
-        if(s.tram)name=haltName(name)
         placeStation(s,pt.x,pt.y,name,s.rank===3||majorHubs.has(s.code))
       }
     }
@@ -423,7 +422,7 @@ export class Markers {
         if(a<7||a+w>rig.width-7||collides(a,b,w,h,6,4))continue
         const box={x:a,y:b,w,h}
         boxes.push(box);this.hits.push({...box,value:t})
-        this.drawPill(q.x,q.y,a,b,w,h,name,true,hover===t,mobile,1,livery(t))
+        this.drawPill(q.x,q.y,a,b,w,h,name,true,hover===t,mobile,t.visibleFraction,livery(t))
         left--
       }
     }

@@ -10,6 +10,7 @@ export class Soundscape {
   master?:GainNode
   buffer?:AudioBuffer
   beds:Band[]=[]
+  private passPan?:StereoPannerNode
   motor?:OscillatorNode
   motorGain?:GainNode
   private valve?:{gain:GainNode, sources:AudioScheduledSourceNode[],start:number}
@@ -55,12 +56,14 @@ export class Soundscape {
     const buffer=this.buffer=c.createBuffer(1,c.sampleRate*4,c.sampleRate)
     const data=buffer.getChannelData(0)
     for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
-    for(const [freq,q] of [[238,.89],[2950,.5],[113,.93],[881,1.22],[77,2.2]]){
+    this.passPan=c.createStereoPanner?.()
+    this.passPan?.connect(bus)
+    for(const [freq,q] of [[238,.89],[2950,.5],[113,.93],[881,1.22],[77,2.2],[283,.84],[1036,1.15]]){
       const src=c.createBufferSource(),f=c.createBiquadFilter(),gain=c.createGain()
       src.buffer=buffer;src.loop=true
       f.type='bandpass';f.frequency.value=freq;f.Q.value=q
       gain.gain.value=.0001
-      src.connect(f).connect(gain).connect(bus)
+      src.connect(f).connect(gain).connect(this.beds.length>=5&&this.passPan||bus)
       src.start(0,Math.random()*3)
       this.beds.push({f,gain})
     }
@@ -225,11 +228,37 @@ export class Soundscape {
       if(!this.paused||this.pa?.current||this.planner.active&&!this.volume)this.silence(mute&&this.volume>0)
       this.paused=true
     }else{this.paused=false;this.announce(t)}
-    const levels=[(.046+w.wind*.32)*muffled*(1-.85*Number(rig.nightCab)),w.rain*.141*muffled,env*.376,env*.117,w.odd?.529:.012]
-    const freqs=[97+177*w.wind+21*Math.sin(t*.7),2343,89+motion*148,561+motion*986,78+Math.sin(t)*6]
+    // The rush of air follows the closest actual consist. Measure to
+    // the side of the train, so the pressure falls away after its tail.
+    let rush=0,pan=0,doppler=1
+    if(!mute&&(inside||rig.mode==='follow')){
+      const car=tr.pose(inside?rig.mode==='seat'?rig.windowOffset:tr.half-1.9:0)
+      const m=rig.camera.matrixWorld.elements
+      for(const other of this.world.trains.seen){
+        if(other===tr||!other.departed||other.speed<.25)continue
+        const q=other.pose()
+        if(Math.abs(q.y-car.y)>5.5)continue
+        const dx=q.x-car.x,dz=q.z-car.z
+        if(dx*dx+dz*dz>180**2)continue
+        const along=clamp(dx*q.dx+dz*q.dz,-other.half,other.half)
+        const x=dx-along*q.dx,z=dz-along*q.dz,d=Math.hypot(x,z)
+        const speed=other.kmh,relative=Math.min(450,speed-tr.kmh*(car.dx*q.dx+car.dz*q.dz))
+        const gain=(1-smooth(4,106,d))**2*clamp(relative/185)
+        if(gain<=rush)continue
+        rush=gain
+        const gap=Math.max(d,4)
+        const approaching=(x*(tr.kmh*car.dx-speed*q.dx)+z*(tr.kmh*car.dz-speed*q.dz))/gap
+        doppler=1+clamp(approaching/1420,-.23,.28)
+        pan=clamp((x*m[0]+z*m[2])/gap,-.86,.86)
+      }
+    }
+    rush*=quiet*(inside?.76:1)
+    this.passPan?.pan.setTargetAtTime(pan,t,.073)
+    const levels=[(.046+w.wind*.32)*muffled*(1-.85*Number(rig.nightCab)),w.rain*.141*muffled,env*.376,env*.117,w.odd?.529:.012,rush*.52,rush*.179]
+    const freqs=[97+177*w.wind+21*Math.sin(t*.7),2343,89+motion*148,561+motion*986,78+Math.sin(t)*6,291*doppler,1095*doppler]
     this.beds.forEach(({f,gain},i)=>{
-      f.frequency.setTargetAtTime(freqs[i],t,.25)
-      gain.gain.setTargetAtTime(levels[i]*(this.pa?.current?.29:1),t,.13)
+      f.frequency.setTargetAtTime(freqs[i],t,i>=5?.061:.25)
+      gain.gain.setTargetAtTime(levels[i]*(this.pa?.current?.29:1),t,i>=5?.057:.13)
     })
     this.motor!.frequency.setTargetAtTime(54+motion*172+Math.sin(t*2)*.85,t,.08)
     this.motorGain!.gain.setTargetAtTime(env*(this.pa?.current?.017:.035),t,.17)

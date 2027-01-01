@@ -1,5 +1,5 @@
 import {type Station} from '../core/network.ts'
-import {smooth} from '../core/math.ts'
+import {antwerpCar} from '../core/concourse.ts'
 import {Batch,labelTexture,placard} from './kit.ts'
 import {person,type Props} from './props.ts'
 import {perforatedSlab,ramp,runEscalators,type Ramp} from './berlin.ts'
@@ -62,13 +62,8 @@ function liftShaft(b:Batch,g:Batch,p:Props,z:number,floors:number[]){
     }
   }
   const mesh=car.add(p.root)!
-  const animate=(t:number)=>{
-    const i=t%6,j=Math.floor(i),k=j>2?5-j:j
-    const a=smooth(.29,.93,i-j)
-    mesh.position.set(x,floors[k]+(floors[k+1]-floors[k])*(j>2?1-a:a),z)
-  }
-  animate(0)
-  p.updates.push(sim=>animate(sim.sceneTime/9.68+(z>0?3:0)))
+  mesh.position.set(x,antwerpCar(0,z,floors),z)
+  p.updates.push(sim=>{mesh.position.y=antwerpCar(sim.sceneTime,z,floors)})
 }
 const white=0xeee7d6
 // High-contrast B pictogram, wayfinding and a colour band on each level.

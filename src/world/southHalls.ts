@@ -188,14 +188,23 @@ function antwerp(st:Station,b:Batch,glass:Batch,p:Props){
 
 // Liège-Guillemins. Each parabolic rib is generated in three dimensions.
 // Its two feet slide out toward the flared tips of the canopy.
-function liege(st:Station,b:Batch,glass:Batch,p:Props){
+export function liege(st:Station,b:Batch,glass?:Batch,p?:Props){
   const white=0xeff2ed, pearl=0xd6e4e9, silver=0x78909e
-  const y=st.y
+  const y=st.y,mid=st.forecourt*.5
   const rib=(j:number,i:number,d=0):Pt=>{
     const u=j/16-1,t=i/24,a=t*Math.PI,q=1-u*u
-    const high=12+8.27*q
+    const high=12+8.27*q+mid*.275
     return [u*(41+6.382*Math.cos(a)),y+7.7+(high+d)*Math.sin(a)-.98*u,
-      -2.749+Math.cos(a)*(22.23+3.829*q+d)]
+      mid-2.749+Math.cos(a)*(mid+22.23+3.829*q+d)]
+  }
+  if(!p||!glass){
+    for(let j=0;j<32;j+=4)for(let i=0;i<24;i+=2){
+      b.face(rib(j,i),rib(j+4,i),rib(j+4,i+2),rib(j,i+2),0x8fb0b9)
+      b.beam(rib(j,i),rib(j,i+2),.612,white)
+    }
+    for(const s of [-1,1])b.box(0,y+3.67,mid-2.75+s*(mid+24.813),72,7.918,.417,white)
+    b.box(0,st.ground+3.53,-33.61,71.16,6.963,7.934,0xcaccbf)
+    return true
   }
   for(let j=0;j<=32;j++) {
     const main=j%4===0
@@ -238,12 +247,14 @@ function liege(st:Station,b:Batch,glass:Batch,p:Props){
   // Two wide glass bridges cantilever out behind the arches.
   for(const sign of [-1,1]){
     const x=sign*29.68
-    b.box(x,y+8.532,-2.61,4.106,.682,45.86,white)
-    b.box(x,y+8.946,-2.61,4.163,.151,45.75,0x94a3a7)
+    b.box(x,y+8.532,mid-2.61,4.106,.682,45.86+2*mid,white)
+    b.box(x,y+8.946,mid-2.61,4.163,.151,45.75+2*mid,0x94a3a7)
     for(const k of [-1,1]){
-      glass.box(x+k*2,y+9.615,-2.61,.19,1.439,45.763,0x9dbec2)
-      b.box(x+k*2,y+10.34,-2.61,.101,.128,45.76,white)
-      const z=k*16.34
+      glass.box(x+k*2,y+9.615,mid-2.61,.19,1.439,45.763+2*mid,0x9dbec2)
+      b.box(x+k*2,y+10.34,mid-2.61,.101,.128,45.76+2*mid,white)
+    }
+    for(const q of st.groups)for(const k of [-1,1]){
+      const z=q.annex+k*16.34
       b.box(x,y+4.319,z,2.268,8.442,2.046,0xa5b7b6)
       for(let j=0;j<20;j++)b.box(x-sign*(1.52+j*.432),y+8.876-j*.394,z,.47,.408,1.968,pearl)
       b.beam([x-sign*1.37,y+9.952,z+.956],[x-sign*10.443,y+1.683,z+.956],.121,white)
@@ -499,8 +510,8 @@ function ghent(st:Station,b:Batch,p:Props){
       b.ring(x,14.891,8.893,.86,.884,0x2b7882,8)
       b.ring(x,14.891,8.964,.61,.352,gold,8)
     }
-    b.box(0,5.043,10.482,23.54,.246,4.016,metal)
-    for(let j=0;j<4;j++)b.cylinder(-10.721+j*7.153,2.608,11.678,.105,5.106,teal,.106,8)
+    b.box(0,5.043,9.49,23.54,.246,2.032,metal)
+    for(let j=0;j<4;j++)b.cylinder(-10.721+j*7.153,2.608,10.278,.105,5.106,teal,.106,8)
   })
   inscription(p,'GENT  •  SINT-PIETERS',0,y+8.287,-19.203,15.641,1.261,'#174c50')
   tower(b,p,-24.315,y,-22.543,false)

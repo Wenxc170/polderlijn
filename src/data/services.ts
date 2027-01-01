@@ -27,6 +27,7 @@ export const stock = {
   ME: {name:'metronom · Doppelstock',abbr:'RE',max:160,cars:4,body:0xfada39,band:0x16498c,deck:true},
   BRB: {name:'Bayerische Regiobahn',abbr:'RB',max:160,cars:3,body:0xf3f5ef,band:0x166bab,deck:false},
   HLB: {name:'Hessische Landesbahn',abbr:'RB',max:160,cars:3,body:0xfce231,band:0xc72c33,deck:false},
+  BZB: {name:'Zugspitzbahn · DTw 12',abbr:'RB',max:70,cars:2,body:0xeaeef0,band:0x1c6cb2,deck:false},
   AVG: {name:'Stadtbahn · Tram-Train',abbr:'S',max:100,cars:2,body:0xf8c53e,band:0xc03b34,deck:false},
   CITYLINK: {name:'City-Bahn · Citylink',abbr:'C',max:100,cars:2,body:0xecefea,band:0x18417e,deck:false},
   VARIO: {name:'City-Bahn · Variobahn',abbr:'C',max:80,cars:2,body:0xeef0e7,band:0x275299,deck:false},

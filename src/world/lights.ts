@@ -5,7 +5,6 @@ import { carLength, type Train, type Simulation } from '../core/sim.ts'
 import { headLamp, tailLamp } from './stockDetails.ts'
 import type { StationDistricts } from './district.ts'
 import type { RoadTraffic } from './roadside.ts'
-import {frontage} from './streetPlan.ts'
 
 const max=2048
 export class Glow {
@@ -87,18 +86,14 @@ export class Glow {
         const q=st.local(u,v)
         this.put(q.x,h,q.z,size,r,g,b)
       }
-      const {front:road,rear}=frontage(st)
       for(const layer of st.groups){
-        if(layer.below)continue
-        for(const z of layer.lanes.length===4?[-16,-7,7,16]:[-6.7,6.7]){
-          const v=z+layer.annex
-          for(const x of z>10?[-19,35]:[-35,-18,18,35])shine(x,layer.y+5.423,v,7.61,1,.71,.362)
-          if(z<10)for(let j=-17;j<23;j+=7)shine(j,layer.y+4.92,v+1.1,4.26,.7,.78,.64)
+        const model=layer===st?props:layer===st.wing?tile.wing:layer===st.outer?tile.outer:tile.lower
+        if(!model?.root.visible)continue
+        const lights=model.bulbs
+        for(let i=0;i<lights.length;i+=4){
+          const pos=layer.local(lights[i],lights[i+2]),size=lights[i+3]
+          this.put(pos.x,lights[i+1],pos.z,size,1,size>8?.59:.74,size>8?.2:.42)
         }
-      }
-      if(st.canal||st.urban)for(let x=-143.2;x<(st.canal?71:135);x+=9.8){
-        if(!st.canal||Math.abs(x-47.8)>6&&Math.abs(x+50.2)>6)shine(x,st.ground+4.4,road+5.788,10.61)
-        if((Math.floor(x-2.8)%3)===0)shine(x-2.8,st.ground+4.4,rear-5.559,8.52)
       }
       if(st.code==='ASD'){
         for(const x of [-28,12]){

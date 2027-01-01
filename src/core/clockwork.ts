@@ -1,5 +1,5 @@
+import {crossingTime} from './frontier.ts'
 import {ExpressPath} from './express.ts'
-import { KM } from './math.ts'
 import type { Entry } from './almanac.ts'
 import type { Service } from './network.ts'
 import { stock } from '../data/services.ts'
@@ -12,16 +12,13 @@ export interface Instant {a:number,d:number,index:number}
 interface Section {
   start:number
   end:number
-  up:number
-  down:number
-  cost:number
-  rate:number
   scale:number
-  path?:ExpressPath
+  path:ExpressPath
   segment:number
+  authority:number
+  grade:number
 }
-interface Segment {section:Section,offset:number,distance:number,limit:number,exit:number}
-const unit=KM/3600
+interface Segment {section:Section,distance:number}
 
 // When multiple events share a minute (especially tram-trains), assign the
 // seconds within that minute in order. Departures with a published dwell
@@ -43,24 +40,9 @@ function instants(e:Entry,depart:number){
   return seconds
 }
 
-function progress(x:Section,time:number){
-  const t=time-x.start,left=x.end-time
-  if(t<=0)return 0
-  if(left<=0)return x.cost
-  if(t<x.up)return x.rate*t*t/(2*x.up)
-  if(left<x.down)return x.cost-x.rate*left*left/(2*x.down)
-  return x.rate*(t-x.up*.5)
-}
-function instant(x:Section,cost:number){
-  const t=Math.max(0,cost)/x.rate,remaining=Math.max(0,x.cost-cost)/x.rate
-  if(t<x.up*.5)return x.start+Math.sqrt(2*t*x.up)
-  if(remaining<x.down*.5)return x.end-Math.sqrt(2*remaining*x.down)
-  return x.start+t+x.up*.5
-}
-
 /** A profile is integrated over the entire distance between passenger
  * calls, including intermediate signals, bypasses and differing limits.
- * Cost is running time at line speed. Model yards deliberately spread some
+ * Model yards deliberately spread some
  * short stops apart, so distance conversion can vary by section. The actual
  * timetable, station calls and speed limits stay in railway units. */
 export class TrainClock {
@@ -100,89 +82,55 @@ export class TrainClock {
       if(prev){
         const total=cur.a-prev.d
         if(total<=0)throw new Error('Non-monotonic train '+e.id+' at '+line.nodes[i].code)
-        const section:Section={start:prev.d,end:cur.a,up:0,down:0,cost:0,rate:0,scale:1,segment:0}
-        let highSpeed=false,zoned=false
-        for(let k=prev.index;k<i;k++){
-          const track=line.links[k],limit=Math.min(top,track.speed)*unit
-          if(track.zones)zoned=true
-          if(track.speed>=180)highSpeed=true
-          this.legs[k]={section,limit,offset:section.cost,distance:line.offset[k]-line.offset[prev.index],exit:Infinity}
-          section.cost+=track.length/limit
-        }
-        const avg=(line.offset[i]-line.offset[prev.index])/section.cost
-        section.up=Math.min(total*.24,avg/.162)
-        section.down=Math.min(total*.215,avg/.215)
-        section.rate=section.cost/(total-(section.up+section.down)*.5)
-        section.scale=Math.max(1,section.rate/.91)
-        if(zoned||highSpeed&&line.offset[i]-line.offset[prev.index]>KM*2.4&&top>=180){
-          section.path=ExpressPath.forService(line,prev.index,i,top,total)
-          section.scale=section.path.scale
-        }else{
-          // Conventional trains must also brake before a lower limit,
-          // including a sequence of several short inter-station tracks.
-          for(let k=i-2;k>=prev.index;k--){
-            const next=this.legs[k+1]
-            this.legs[k].exit=Math.min(next.limit,Math.sqrt(next.exit**2+.34*line.links[k+1].length/section.scale))
-          }
-        }
+        const path=ExpressPath.forService(line,prev.index,i,top,total)
+        const section:Section={start:prev.d,end:cur.a,path,scale:path.scale,segment:0,authority:0,grade:0}
+        for(let k=prev.index;k<i;k++)this.legs[k]={section,distance:line.offset[k]-line.offset[prev.index]}
       }
     }
-    this.arrival=this.calls.at(-1)!.a
+    const last=this.calls.at(-1)!
+    this.arrival=last.a
+    if(line.onward){
+      // Retain the real dwell and departure at the final local stop.
+      // The handover is not a call and must never appear in journey data.
+      const call=e.calls.at(-1)!
+      last.d=Math.max(last.a+16,depart+(call.d-e.calls[0].d)*60)
+      const seconds=crossingTime(line,e,top)
+      const path=ExpressPath.forService(line,last.index,line.nodes.length-1,top,seconds)
+      this.arrival=last.d+path.elapsed(line.onward.end-line.offset[last.index])
+      const section:Section={start:last.d,end:last.d+seconds,path,scale:path.scale,segment:0,authority:0,grade:0}
+      for(let k=last.index;k<line.links.length;k++)
+        this.legs[k]={section,distance:line.offset[k]-line.offset[last.index]}
+    }
     if(j!==e.calls.length)throw Error('Inconsistent call mask '+e.id)
   }
   atLeg(index:number){
     const p=this.legs[index]
-    return p.section.path?p.section.start+p.section.path.elapsed(p.distance):instant(p.section,p.offset)
+    return p.section.start+p.section.path.elapsed(p.distance)
   }
   // Used only to place the opening tableau or following an explicit clock
   // change. Afterwards every metre must be cleared by the interlocking.
   locate(now:number){
     for(let i=0;i<this.calls.length;i++){
       const p=this.calls[i]
-      if(now>=p.a&&now<p.d||now<p.d&&i===0||i===this.calls.length-1)
+      if(now>=p.a&&now<p.d||now<p.d&&i===0||i===this.calls.length-1&&!this.legs[p.index])
         return {index:p.index,pos:0,speed:0,stopped:true}
       const next=this.calls[i+1]
-      if(now>=next.a)continue
+      if(next&&now>=next.a)continue
       let j=p.index
       const x=this.legs[j].section
-      if(x.path){
-        const {pos,speed}=x.path.sample(now-x.start)
-        while(j+1<next.index&&this.legs[j+1].distance<=pos)j++
-        return {index:j,pos:Math.max(0,pos-this.legs[j].distance),speed,stopped:false}
-      }
-      const cost=progress(x,now)
-      while(j+1<next.index&&this.legs[j+1].offset<=cost)j++
-      const {offset,limit,exit}=this.legs[j]
-      const pos=Math.max(0,(cost-offset)*limit)
-      const rem=((this.legs[j+1]?.section===x?this.legs[j+1].offset:x.cost)-offset)*limit-pos
-      // A clock jump can place a conventional train just before a speed
-      // board. Start on the same braking curve as continuous running.
-      const v=limit*x.rate*Math.min(1,(now-x.start)/x.up,(x.end-now)/x.down)
-      const speed=exit<limit?Math.min(v,Math.sqrt((exit*x.scale)**2+.34*x.scale*Math.max(0,rem))):v
-      return {index:j,pos,speed,stopped:false}
+      const {pos,speed}=x.path.sample(now-x.start)
+      while(j+1<(next?.index??this.legs.length)&&this.legs[j+1].distance<=pos)j++
+      return {index:j,pos:Math.max(0,pos-this.legs[j].distance),speed,stopped:false}
     }
     throw new Error('Empty diagram')
   }
   lag(index:number,pos:number,now:number){
     const p=this.legs[index]
-    if(p.section.path)return Math.max(0,now-p.section.start-p.section.path.elapsed(p.distance+pos,p.section))
-    return Math.max(0,now-instant(p.section,p.offset+pos/p.limit))
+    return Math.max(0,now-p.section.start-p.section.path.elapsed(p.distance+pos,p.section))
   }
-  command(index:number,pos:number,now:number,step:number){
+  command(index:number,pos:number,now:number,step:number,speed:number){
     const p=this.legs[index],x=p.section
-    if(x.path)return x.path.command(p.distance+pos,now-x.start,step,x)
-    // Recompute the required cruise speed from the remaining distance,
-    // including the triangular braking part. Chasing the last sample after
-    // a signal stop would put the train on full power until too late to brake.
-    const left=x.end-now+.5*step
-    if(left<=0)return p.limit*x.scale
-    const distance=(x.cost-p.offset)*p.limit-pos
-    const cruise=Math.max(0,distance)/Math.max(.005,left-.5*Math.min(x.down,left))
-    if(left<x.down*1.35||left<30)return cruise
-    const behind=(progress(x,now-step)-p.offset)*p.limit-pos
-    // A delayed express can use its recovery margin on the open line.
-    // Do not carry the same deficit through every subsequent junction.
-    return Math.max(cruise,Math.min(x.rate*p.limit,cruise)+Math.max(0,behind)*.012)
+    return x.path.command(p.distance+pos,now-x.start,step,x,speed)
   }
 }
 

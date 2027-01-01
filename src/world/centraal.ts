@@ -118,7 +118,8 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
   const y=st.ground
   glassBlock(b,p,-7.93,y,-29.011,61.72,14.34,16.8,18,4,true)
   const top=y+22.074
-  const n=8,m=6,px=-57.621,pz=-40.826,w=10.391,d=10.262
+  const extra=st.forecourt
+  const n=8,m=extra?10:6,px=-57.621,pz=-40.826,w=10.391,d=(61.572+extra)/m
   for(let i=0;i<n;i++)for(let j=0;j<m;j++){
     const x=px+i*w,z=pz+j*d
     const mid:Pt=[x+w*.5,top+.401,z+d*.5]
@@ -133,9 +134,9 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
       b.beam([mid[0],top-1.426,mid[2]],v,.132,aluminium)
     }
   }
-  for(let i=0;i<3;i++)for(let j=0;j<3;j++){
-    const x=-49+i*33.366,z=j===0?-36.32:j===1?-15.867:16.528
-    const base=j===0?y:st.y+1
+  const columns=extra?[-36.32,-15.867,16.528,extra+16.528]:[-36.32,-15.867,16.528]
+  for(let i=0;i<3;i++)for(const z of columns){
+    const x=-49+i*33.366,base=z< -25?y:st.y+1
     b.box(x,base+(top-base)*.5,z,.554,top-base,.551,aluminium)
     for(const s of [-1,1])for(const k of [-1,1])b.beam([x,top-6.265,z],[x+s*4.82,top-.328,z+k*4.824],.443,white)
   }
@@ -145,20 +146,21 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
     if(j<n)b.box(x+w/2,top-.351,pz+m*d,w,.86,.763,white)
   }
   b.box(-16.08,top-.061,-39.81,n*w,.632,.648,white)
-  b.box(px,top-.103,-10.02,.733,.664,m*d,white)
-  b.box(px+n*w,top-.166,-10.02,.79,.694,m*d,white)
-  for(let i=0;i<11;i++){
-    const z=-37.22+i*5.17
+  b.box(px,top-.103,-10.02+extra*.5,.733,.664,m*d,white)
+  b.box(px+n*w,top-.166,-10.02+extra*.5,.79,.694,m*d,white)
+  const panes=extra?19:11
+  for(let i=0;i<panes;i++){
+    const z=-37.22+i*(51.7+extra)/(panes-1)
     b.box(-54.497,10.268,z,.327,20.511,.266,aluminium)
-    glass.box(-54.497,10.538,z,.167,21.469,5.109,0x8bbbcc)
+    glass.box(-54.497,10.538,z,.167,21.469,extra?5.014:5.109,0x8bbbcc)
     if(i%2===0)b.box(-54.132,11.245,z,.15,.176,4.94,0xffe498,-.83)
   }
-  title(b,p,'Den Haag Centraal',-15.161,top-1.649,21.372,29.691,2.736)
-  clock(b,18.549,top-2.25,21.069,2.004,p)
+  title(b,p,'Den Haag Centraal',-15.161,top-1.649,21.372+extra,29.691,2.736)
+  clock(b,18.549,top-2.25,21.069+extra,2.004,p)
   // Suspended tramway and concourse across the terminus.
-  b.box(-42.978,st.y+7.677,-1.98,9.856,.762,45.83,0x818c8f)
+  b.box(-42.978,st.y+7.677,-1.98+extra*.5,9.856,.762,45.83+extra,0x818c8f)
   for(const side of [-1,1]){
-    const edge=side===1?20.95:-24.84
+    const edge=side===1?20.95+extra:-24.84
     const span=side===1?54:70,mid=edge+span*side*.5
     b.box(-42.98,st.y+7.676,mid,6.715,.759,span,0x919793)
     const z=mid+side*(span*.5-7.12)
@@ -177,7 +179,7 @@ function hague(st:Station,b:Batch,glass:Batch,p:Props){
       b.box(-42.98+s*3.273,st.y+9.504,mid,.224,.157,span,red)
     }
   }
-  for(const s of [-1,1])b.box(-42.968+s*.716,st.y+8.099,-9.938,.126,.097,169.78,steel)
+  for(const s of [-1,1])b.box(-42.968+s*.716,st.y+8.099,-9.938+extra*.5,.126,.097,169.78+extra,steel)
   denHaag(st,b,glass,p)
 }
 function eindhoven(st:Station,b:Batch,glass:Batch,p:Props){

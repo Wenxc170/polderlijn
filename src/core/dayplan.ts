@@ -3,6 +3,7 @@ import { TrainClock } from './clockwork.ts'
 import { mod } from './math.ts'
 import type { Network, Service, Station } from './network.ts'
 import { Train } from './sim.ts'
+import {boundaryKey,extend} from './frontier.ts'
 import { working } from './working.ts'
 
 const lead=42
@@ -28,10 +29,11 @@ export class DayPlan {
   get entries(){return almanac(this.network).entries}
   at(st:Station):ReadonlySet<Train>|undefined{return this.stops.get(st)}
   private make(e:Entry,depart:number){
-    const key=e.group
+    const gate=boundaryKey(e)
+    const key=gate?e.group+'@'+gate:e.group
     let line=this.templates.get(key)
     if(!line){
-      line=working(this.network,[],e).line
+      line=extend(this.network,working(this.network,[],e).line,gate)
       this.templates.set(key,line)
     }
     const t=new Train(4000000+e.id,line,0,1)
@@ -83,7 +85,9 @@ export class DayPlan {
       if(e.weekend&&e!==selected)continue
       const start=e.reference[1]*60
       const age=mod(clock-start+lead,day)-lead
-      if(e!==selected&&age>=(e.reference.at(-1)!*60-start)+18)continue
+      const end=e.after.length?e.after[0].a*60-start+(e.after[0].name.startsWith('London')?3600:0):
+        e.reference.at(-1)!*60-start
+      if(e!==selected&&age>=end+(e.after.length?360:18))continue
       const t=this.make(e,e===selected?elapsed+72:elapsed-age)
       if(e===selected)t.clock!.selected=true
       trains.push(t)

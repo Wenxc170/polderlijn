@@ -228,7 +228,7 @@ export function cubes(b:Batch,p:Props,y:number,shift=0){
   for(let i=0;i<6;i++)p.tree(-56+i*13.268,y+.231,58.631+shift,5.162)
 }
 
-function bus(trolley:boolean,paint:number){
+export function trolleyBus(trolley:boolean,paint:number){
   const b=new Batch()
   b.box(0,1.524,0,12.144,2.448,2.32,paint)
   b.box(0,2.041,0,12.291,1.175,2.417,night,.218)
@@ -263,7 +263,7 @@ export function busplein(b:Batch,p:Props,y:number,trolley:boolean){
     const v=49+s*2.411
     const u=19.874*s
     const paint=trolley?0x2365a5:s===1?0xda563f:0x9ba429
-    p.animate('stadbus'+paint,()=>bus(trolley,paint),-70,57,v,y+.182,0,s*5.83,s===1?103:49,0,false,{at:u,wait:7.47})
+    p.animate('stadbus'+paint,()=>trolleyBus(trolley,paint),-70,57,v,y+.182,0,s*5.83,s===1?103:49,0,false,{at:u,wait:7.47})
     b.box(u,y+.318,v+s*3.27,25,.323,3.425,bone)
     for(let j=-3;j<=3;j++){
       b.box(u+j*2.25,y+2.247,v+s*4.874,.129,3.746,.122,steel)

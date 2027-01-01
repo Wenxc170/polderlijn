@@ -7,6 +7,7 @@ import {car,type Props} from './props.ts'
 import {frontage} from './streetPlan.ts'
 import {regionAt} from './geography.ts'
 import {germanLot} from './germanHomes.ts'
+import {onLandmark} from './sightSites.ts'
 import {crosses,type Mouth} from './roadSpace.ts'
 import {bridgesWest,rampBlock,southernLeg} from './munichRoads.ts'
 import {forecourtPlot} from './northernHalls.ts'
@@ -18,7 +19,7 @@ const kerb=0xcac8bb,walk=0xb7ad9e,tarmac=0x5a5c5d,paint=0xf1ede0
 const restricted=new Set('DMMP DKK DKKDT DFFLF DFFLU DAAI DMFHM DBFBB DTFL DKFKB'.split(' '))
 export const plotWidth=13.964
 export type Square={x:number,mid:number,rear:number,front:number,a:number,c:number}
-const boulevards:Record<string,number>={DFF:102.44,DMH:104.6,DLL:-104.6,DAK:95.42,DTS:-104.6}
+const boulevards:Record<string,number>={DFF:102.44,DMH:104.6,DLL:-104.6,DFW:-104.6,DAK:95.42,DTS:-104.6}
 
 // Join the station roads with a boulevard and a narrower return street.
 // Sample both feet independently: the Main cuts into Frankfurt's far corner.
@@ -54,6 +55,8 @@ export function pedestrian(st:Station,p:Pick<Props,'roadRange'|'connects'>,lanes
   return !lanes.some(m=>st.coords(m.x,m.z).v*road>0)
 }
 export function blockAt(st:Station,p:Pick<Props,'plot'|'roadRange'>,lo:number,hi:number,road:number):Block|undefined{
+  const small=germanStation(st)
+  if(small?.infill&&(road<0||small.spacing>1))return
   if(!st.urban||restricted.has(st.code)||st.code==='DBHBF'&&road>0||['DFF','DMH','DBHBF','DBALE'].includes(st.code)&&road<0)return
   if(st.rearAnnex<0&&bridgesWest.has(st.code)){
     if(road<0)return {a:-68.143,b:71.497,road,far:-155,sign:-1}
@@ -202,7 +205,7 @@ export function stationFrontages(st:Station,p:Pick<Props,'plot'|'roadRange'|'con
     const max=end+(p.connects!(end,road,0)?6:-4)
     const n=city?10:5
     for(const inner of [true,false]){
-      if(!inner&&(!city||near&&code==='DBHBF'||!near&&code==='DFF'))continue
+      if(!inner&&(!city||spec?.infill&&!block||near&&code==='DBHBF'||!near&&code==='DFF'))continue
       const z=near?front+(inner?code==='DBHBF'?57.44:20.387:42.37):rear-(inner?14.63:36.665)
       for(let i=-n;i<=n;i++){
         const address=i*size+(near?4.166:1.677)
@@ -223,7 +226,7 @@ export function stationFrontages(st:Station,p:Pick<Props,'plot'|'roadRange'|'con
         if(code==='DKK'&&Math.abs(x+8)<33&&Math.abs(z+77)<27||
           code==='DMH'&&Math.abs(x-3)<31&&Math.abs(z+121)<25)continue
         if(code==='DBHBF'&&z>63&&Math.abs(x)<75||Math.abs(x)>122&&Math.abs(z)>117)continue
-        if(opens(x,lot.z,city?8.85:10.12)||!p.plot!(x,lot.z,city?9.41:9.22))continue
+        if(onLandmark(code,x,lot.z,city?10.5:13.8)||opens(x,lot.z,city?8.85:10.12)||!p.plot!(x,lot.z,city?9.41:9.22))continue
         const garden=city?undefined:gardenSite(p,opens,x,lot,road,!!spec?.country)
         lots.push({x,z,i,near,inner,lot,garden})
       }
